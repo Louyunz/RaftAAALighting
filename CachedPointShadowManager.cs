@@ -651,13 +651,14 @@ namespace RaftAAALighting
                 {
                     int cur = lat * (lonSegments + 1) + lon;
                     int next = cur + lonSegments + 1;
+                    // Outward-facing clockwise winding in Unity left-handed coords (required for Cull Front + ZTest GEqual!)
                     tris[t++] = cur;
-                    tris[t++] = next;
                     tris[t++] = cur + 1;
+                    tris[t++] = next;
 
                     tris[t++] = cur + 1;
-                    tris[t++] = next;
                     tris[t++] = next + 1;
+                    tris[t++] = next;
                 }
             }
 
