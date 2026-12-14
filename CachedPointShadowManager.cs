@@ -57,10 +57,21 @@ namespace RaftAAALighting
             public float ShadowStrength;
         }
 
+        private struct DelayedInvalidation
+        {
+            public Vector3 WorldPos;
+            public float ExtraRadius;
+            public float TriggerTime;
+        }
+
         private readonly ModConfig _cfg;
         private readonly Dictionary<int, CachedSlot> _slots = new Dictionary<int, CachedSlot>(32);
         private readonly List<int> _slotKeys = new List<int>(32);
         private readonly Plane[] _frustumPlanes = new Plane[6];
+        private readonly List<DelayedInvalidation> _delayedInvalidations = new List<DelayedInvalidation>(16);
+        private readonly List<Renderer> _bakeExcludedScratch = new List<Renderer>(128);
+        private readonly List<Renderer> _temporarilyDisabled = new List<Renderer>(128);
+        private Action<List<Renderer>> _bakeExcludedCollector;
 
         private AssetBundle _bundle;
         private Shader _depthCasterShader;
@@ -88,6 +99,11 @@ namespace RaftAAALighting
         public CachedPointShadowManager(ModConfig cfg)
         {
             _cfg = cfg;
+        }
+
+        public void SetBakeExcludedRenderersProvider(Action<List<Renderer>> collector)
+        {
+            _bakeExcludedCollector = collector;
         }
 
         public void EnsureInitialized()
@@ -182,6 +198,7 @@ namespace RaftAAALighting
             DetachCommandBuffer();
             ClearAllSlots();
             DestroyBakeCamera();
+            _delayedInvalidations.Clear();
             _bakeLayerMask = 0;
             ActiveCachedLightCount = 0;
             LastFrameBakedFaces = 0;
@@ -234,7 +251,7 @@ namespace RaftAAALighting
             {
                 RenderTexture cube = new RenderTexture(desiredRes, desiredRes, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
                 cube.dimension = TextureDimension.Cube;
-                cube.filterMode = FilterMode.Bilinear;
+                cube.filterMode = FilterMode.Point; // Point filtering avoids bilinear depth-averaging bleed on sharp wall/door edges (8-tap PCF handles softness!)
                 cube.wrapMode = TextureWrapMode.Clamp;
                 cube.useMipMap = false;
                 cube.autoGenerateMips = false;
@@ -314,6 +331,23 @@ namespace RaftAAALighting
             }
         }
 
+        /// <summary>
+        /// Schedules a delayed invalidation (e.g., after a door swing animation finishes).
+        /// </summary>
+        public void ScheduleDelayedInvalidateNear(Vector3 worldPos, float extraRadius, float delaySeconds)
+        {
+            if (_delayedInvalidations.Count >= 32)
+            {
+                _delayedInvalidations.RemoveAt(0);
+            }
+            _delayedInvalidations.Add(new DelayedInvalidation
+            {
+                WorldPos = worldPos,
+                ExtraRadius = extraRadius,
+                TriggerTime = Time.unscaledTime + Mathf.Max(0.05f, delaySeconds)
+            });
+        }
+
         public void InvalidateAll()
         {
             for (int i = 0; i < _slotKeys.Count; i++)
@@ -359,6 +393,21 @@ namespace RaftAAALighting
 
             Transform anchor = ResolveAnchor();
 
+            // 0. Process any delayed invalidations (e.g. door open/close swing animations finishing)
+            if (_delayedInvalidations.Count > 0)
+            {
+                float now = Time.unscaledTime;
+                for (int i = _delayedInvalidations.Count - 1; i >= 0; i--)
+                {
+                    if (now >= _delayedInvalidations[i].TriggerTime)
+                    {
+                        DelayedInvalidation di = _delayedInvalidations[i];
+                        _delayedInvalidations.RemoveAt(i);
+                        InvalidateNearWorldPoint(di.WorldPos, di.ExtraRadius);
+                    }
+                }
+            }
+
             // 1. On-demand face baking (0 faces/frame in steady state!)
             BakeDirtyFaces(anchor);
 
@@ -372,7 +421,7 @@ namespace RaftAAALighting
             int passIdx = mainCam.allowHDR ? 0 : 1;
             float depthBias = _cfg.PointShadowBias.Value;
             float normalBias = _cfg.PointShadowNormalBias.Value;
-            float pcfRadius = _cfg.UseSoftPointShadows.Value ? 0.0085f : 0f;
+            float pcfRadius = _cfg.UseSoftPointShadows.Value ? 0.0055f : 0f;
 
             int drawnCount = 0;
 
@@ -446,41 +495,69 @@ namespace RaftAAALighting
             Quaternion anchorRot = anchor != null ? anchor.rotation : Quaternion.identity;
             float nearPlane = Mathf.Clamp(_cfg.PointShadowNearPlane.Value, 0.08f, 0.40f);
 
-            // Save & restore RenderSettings.fog / shadow distance isn't needed for replacement shader,
-            // just render into _scratchFaceRT with LocalDepthCubeCaster!
-            for (int i = 0; i < _slotKeys.Count && facesBaked < faceBudget; i++)
+            // Temporarily hide clutter/lantern-housing renderers (which have ShadowCastingMode.Off for native lights,
+            // but Camera.RenderWithShader ignores ShadowCastingMode!) so lamp cages never self-shadow cached lights!
+            _temporarilyDisabled.Clear();
+            if (_bakeExcludedCollector != null)
             {
-                CachedSlot slot;
-                if (!_slots.TryGetValue(_slotKeys[i], out slot)) continue;
-                if (!slot.ActiveThisFrame || slot.NextFaceToBake >= 6 || slot.Light == null || slot.CubeRT == null) continue;
-
-                Light l = slot.Light;
-                if (!l.gameObject.activeInHierarchy || l.range <= 0.1f) continue;
-
-                Vector3 lightWorldPos = l.transform.position;
-                float range = l.range;
-                _bakeCam.nearClipPlane = Mathf.Min(nearPlane, range * 0.25f);
-                _bakeCam.farClipPlane = range;
-                Shader.SetGlobalVector(PropBakeLightPos, new Vector4(lightWorldPos.x, lightWorldPos.y, lightWorldPos.z, 1f / range));
-
-                while (slot.NextFaceToBake < 6 && facesBaked < faceBudget)
+                _bakeExcludedScratch.Clear();
+                _bakeExcludedCollector(_bakeExcludedScratch);
+                for (int r = 0; r < _bakeExcludedScratch.Count; r++)
                 {
-                    int face = slot.NextFaceToBake;
-                    _bakeCam.transform.position = lightWorldPos;
-                    _bakeCam.transform.rotation = anchorRot * CubemapFaceRotations[face];
-                    _bakeCam.RenderWithShader(_depthCasterShader, "RenderType");
-                    Graphics.CopyTexture(_scratchFaceRT, 0, 0, slot.CubeRT, face, 0);
-
-                    slot.NextFaceToBake++;
-                    facesBaked++;
+                    Renderer ren = _bakeExcludedScratch[r];
+                    if (ren != null && ren.enabled)
+                    {
+                        ren.enabled = false;
+                        _temporarilyDisabled.Add(ren);
+                    }
                 }
+            }
 
-                if (slot.NextFaceToBake >= 6)
+            try
+            {
+                for (int i = 0; i < _slotKeys.Count && facesBaked < faceBudget; i++)
                 {
-                    slot.HasFullBake = true;
-                    slot.LastBakedLocalPos = anchor != null ? anchor.InverseTransformPoint(lightWorldPos) : lightWorldPos;
-                    slot.LastBakedRange = range;
+                    CachedSlot slot;
+                    if (!_slots.TryGetValue(_slotKeys[i], out slot)) continue;
+                    if (!slot.ActiveThisFrame || slot.NextFaceToBake >= 6 || slot.Light == null || slot.CubeRT == null) continue;
+
+                    Light l = slot.Light;
+                    if (!l.gameObject.activeInHierarchy || l.range <= 0.1f) continue;
+
+                    Vector3 lightWorldPos = l.transform.position;
+                    float range = l.range;
+                    _bakeCam.nearClipPlane = Mathf.Min(nearPlane, range * 0.25f);
+                    _bakeCam.farClipPlane = range;
+                    Shader.SetGlobalVector(PropBakeLightPos, new Vector4(lightWorldPos.x, lightWorldPos.y, lightWorldPos.z, 1f / range));
+
+                    while (slot.NextFaceToBake < 6 && facesBaked < faceBudget)
+                    {
+                        int face = slot.NextFaceToBake;
+                        _bakeCam.transform.position = lightWorldPos;
+                        _bakeCam.transform.rotation = anchorRot * CubemapFaceRotations[face];
+                        _bakeCam.RenderWithShader(_depthCasterShader, "RenderType");
+                        Graphics.CopyTexture(_scratchFaceRT, 0, 0, slot.CubeRT, face, 0);
+
+                        slot.NextFaceToBake++;
+                        facesBaked++;
+                    }
+
+                    if (slot.NextFaceToBake >= 6)
+                    {
+                        slot.HasFullBake = true;
+                        slot.LastBakedLocalPos = anchor != null ? anchor.InverseTransformPoint(lightWorldPos) : lightWorldPos;
+                        slot.LastBakedRange = range;
+                    }
                 }
+            }
+            finally
+            {
+                for (int r = 0; r < _temporarilyDisabled.Count; r++)
+                {
+                    Renderer ren = _temporarilyDisabled[r];
+                    if (ren != null) ren.enabled = true;
+                }
+                _temporarilyDisabled.Clear();
             }
 
             LastFrameBakedFaces = facesBaked;
@@ -501,8 +578,12 @@ namespace RaftAAALighting
 
             if (_bakeLayerMask == 0)
             {
-                _bakeLayerMask = LayerMasks.MASK_Block | LayerMasks.MASK_GroundMask_Raft | LayerMasks.MASK_Obstruction;
-                if (_bakeLayerMask == 0) _bakeLayerMask = ~((1 << 4) | (1 << 5));
+                // Include static geometry layers: Default (beds, tables, chests, cabinets), Block (walls, doors, floors, roofs),
+                // Obstruction, and BakedBlocks. Explicitly EXCLUDE dynamic RemotePlayer, LocalPlayer, Item, Water, UI, Particles!
+                int bakedBlocksLayer = LayerMask.NameToLayer("BakedBlocks");
+                int mask = (1 << 0) | LayerMasks.MASK_Block | LayerMasks.MASK_Obstruction;
+                if (bakedBlocksLayer >= 0) mask |= (1 << bakedBlocksLayer);
+                _bakeLayerMask = mask;
             }
 
             if (_bakeCamObj == null)

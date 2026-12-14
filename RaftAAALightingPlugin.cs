@@ -12,7 +12,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "5.0.2";
+        public const string PluginVersion = "5.0.3";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
@@ -184,7 +184,12 @@ namespace RaftAAALighting
         {
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null && __instance != null)
-                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
+            {
+                Vector3 pos = __instance.transform.position;
+                inst.Shadows.InvalidateCachedShadowsNear(pos, 2.5f);
+                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.30f);
+                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.75f);
+            }
         }
 
         [HarmonyPatch(typeof(Door), "Close")]
@@ -193,7 +198,12 @@ namespace RaftAAALighting
         {
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null && __instance != null)
-                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
+            {
+                Vector3 pos = __instance.transform.position;
+                inst.Shadows.InvalidateCachedShadowsNear(pos, 2.5f);
+                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.30f);
+                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.75f);
+            }
         }
 
         [HarmonyPatch(typeof(Door), "Animation_DoorClosed")]

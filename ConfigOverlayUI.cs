@@ -128,7 +128,7 @@ namespace RaftAAALighting
             string saveHint = _pendingSave
                 ? " [保存中...]"
                 : (Time.unscaledTime < _savedBannerUntil ? " [已自动保存]" : "");
-            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.0.2" + saveHint + "  [F10 关闭]");
+            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.0.3" + saveHint + "  [F10 关闭]");
             GUI.backgroundColor = prevBg;
         }
 

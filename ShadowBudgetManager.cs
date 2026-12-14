@@ -104,6 +104,7 @@ namespace RaftAAALighting
         private bool _wasProxyCombined = true;
         private bool _wasClutterOpt = true;
         private bool _wasCachedShadowsOn = true;
+        private bool _initialBlockScanRebaked;
         private int _handCameraLayer = -1;
         private int _uiLayer = 5;
         private int _excludeLightLayersMask;
@@ -127,8 +128,21 @@ namespace RaftAAALighting
         {
             _cfg = cfg;
             _cachedShadows = new CachedPointShadowManager(cfg);
+            _cachedShadows.SetBakeExcludedRenderersProvider(CollectBakeExcludedRenderers);
             _handCameraLayer = LayerMask.NameToLayer("HandCamera");
             _uiLayer = LayerMask.NameToLayer("UI");
+        }
+
+        private void CollectBakeExcludedRenderers(List<Renderer> outList)
+        {
+            foreach (var kv in _modifiedRenderers)
+            {
+                TrackedRenderer tr = kv.Value;
+                if (tr != null && tr.IsClutterCulled && tr.Renderer != null)
+                {
+                    outList.Add(tr.Renderer);
+                }
+            }
         }
 
         public void MarkDirty()
@@ -139,6 +153,11 @@ namespace RaftAAALighting
         public void InvalidateCachedShadowsNear(Vector3 worldPos, float extraRadius = 2.0f)
         {
             if (_cachedShadows != null) _cachedShadows.InvalidateNearWorldPoint(worldPos, extraRadius);
+        }
+
+        public void ScheduleDelayedInvalidateCachedShadowsNear(Vector3 worldPos, float extraRadius, float delaySeconds)
+        {
+            if (_cachedShadows != null) _cachedShadows.ScheduleDelayedInvalidateNear(worldPos, extraRadius, delaySeconds);
         }
 
         public void InvalidateAllCachedShadows()
@@ -200,6 +219,7 @@ namespace RaftAAALighting
             _nextScheduleTime = 0f;
             _hasLastScheduleCamPos = false;
             _scheduleDirty = true;
+            _initialBlockScanRebaked = false;
         }
 
         public void Dispose()
@@ -354,6 +374,11 @@ namespace RaftAAALighting
                 if (_pendingBlocks.Count > 0)
                 {
                     ProcessPendingBlocks(64, twoSided, combineProxy, clutterOpt);
+                    if (_pendingBlocks.Count == 0 && !_initialBlockScanRebaked && _processedBlockIds.Count > 0)
+                    {
+                        _initialBlockScanRebaked = true;
+                        if (_cachedShadows != null) _cachedShadows.InvalidateAll();
+                    }
                 }
                 else if (now >= _nextBlockScanTime)
                 {
@@ -590,6 +615,13 @@ namespace RaftAAALighting
                         };
                         mr.shadowCastingMode = ShadowCastingMode.Off;
                         CulledClutterShadowCount++;
+                    }
+                    // If a light fixture/lantern housing was just clutter-culled after initial bake, rebake nearby cached lights
+                    if (_cachedShadows != null &&
+                        (block.GetComponentInChildren<LightSingularityExternal>(true) != null ||
+                         block.GetComponentInChildren<Light>(true) != null))
+                    {
+                        _cachedShadows.InvalidateNearWorldPoint(block.transform.position, 2.0f);
                     }
                 }
             }
