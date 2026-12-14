@@ -86,6 +86,7 @@ namespace RaftAAALighting
         private readonly HashSet<int> _processedBlockIds = new HashSet<int>();
         private readonly Queue<Block> _pendingBlocks = new Queue<Block>(256);
         private readonly List<MeshRenderer> _mrScratch = new List<MeshRenderer>(16);
+        private readonly List<MeshRenderer> _opaqueMrScratch = new List<MeshRenderer>(16);
 
         private float _nextLightScanTime;
         private float _nextBlockScanTime;
@@ -410,28 +411,37 @@ namespace RaftAAALighting
                     bool canCombineStatic = combineProxy && !IsDynamicOrAnimatedBlock(block);
 
                     _mrScratch.Clear();
+                    _opaqueMrScratch.Clear();
                     block.GetComponentsInChildren<MeshRenderer>(false, _mrScratch);
                     for (int i = 0; i < _mrScratch.Count; i++)
                     {
                         MeshRenderer mr = _mrScratch[i];
                         if (mr == null) continue;
-                        int id = mr.GetInstanceID();
-                        if (_modifiedRenderers.ContainsKey(id)) continue;
+                        if (_modifiedRenderers.ContainsKey(mr.GetInstanceID())) continue;
                         if (!ShouldBeTwoSidedShadowCaster(mr)) continue;
 
                         ShadowCastingMode mode = mr.shadowCastingMode;
                         if (mode == ShadowCastingMode.ShadowsOnly || mode == ShadowCastingMode.Off)
                             continue;
 
-                        // Prefer combining static structural walls/floors/roofs into 12m x 12m ShadowsOnly proxy chunks
-                        if (canCombineStatic && _proxy.TryRegisterStructuralRenderer(mr, mode))
-                        {
-                            continue;
-                        }
+                        _opaqueMrScratch.Add(mr);
+                    }
 
+                    if (_opaqueMrScratch.Count == 0) continue;
+
+                    // Prefer combining static structural walls/floors/foundations/roofs into 12m x 12m ShadowsOnly proxy chunks
+                    if (canCombineStatic && _proxy.TryRegisterStructuralBlock(block, _opaqueMrScratch))
+                    {
+                        continue;
+                    }
+
+                    for (int i = 0; i < _opaqueMrScratch.Count; i++)
+                    {
+                        MeshRenderer mr = _opaqueMrScratch[i];
+                        ShadowCastingMode mode = mr.shadowCastingMode;
                         if (mode == ShadowCastingMode.TwoSided) continue;
 
-                        _modifiedRenderers[id] = new TrackedRenderer
+                        _modifiedRenderers[mr.GetInstanceID()] = new TrackedRenderer
                         {
                             Renderer = mr,
                             OriginalMode = mode,
