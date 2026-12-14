@@ -15,6 +15,7 @@ $refs = @(
     (Join-Path $managed 'System.Core.dll'),
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
+    (Join-Path $managed 'UnityEngine.AssetBundleModule.dll'),
     (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
     (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
@@ -42,6 +43,11 @@ foreach ($r in $refs) {
     if (Test-Path $r) {
         $argsList += "/reference:$r"
     }
+}
+
+$bundlePath = Join-Path $srcDir 'raftaaa_cachedshadows.bundle'
+if (Test-Path $bundlePath) {
+    $argsList += "/resource:$bundlePath,raftaaa_cachedshadows.bundle"
 }
 
 $sources = Get-ChildItem -LiteralPath $srcDir -Filter '*.cs' | ForEach-Object { $_.FullName }

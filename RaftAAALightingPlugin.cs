@@ -12,7 +12,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "4.4.1";
+        public const string PluginVersion = "5.0.1";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
@@ -149,7 +149,60 @@ namespace RaftAAALighting
         {
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null)
+            {
                 inst.Shadows.NudgeSingularityAwayFromWalls(__instance);
+                if (__instance != null)
+                    inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 1.0f);
+            }
+        }
+
+        [HarmonyPatch(typeof(ExtensionMethods), "SetEnabledSafe")]
+        [HarmonyPrefix]
+        private static bool ExtensionMethods_SetEnabledSafe_Prefix(Behaviour behaviour, bool value)
+        {
+            if (value && behaviour is Light)
+            {
+                var inst = RaftAAALightingPlugin.Instance;
+                if (inst != null && inst.Shadows != null && inst.Shadows.ShouldSuppressNativeLightEnable((Light)behaviour))
+                    return false;
+            }
+            return true;
+        }
+
+        [HarmonyPatch(typeof(LightSingularity), "SetLightActive")]
+        [HarmonyPostfix]
+        private static void LightSingularity_SetLightActive_Postfix(Light p_light, bool p_value)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && p_light != null)
+                inst.Shadows.OnGameSetLightActive(p_light, p_value);
+        }
+
+        [HarmonyPatch(typeof(Door), "Open")]
+        [HarmonyPostfix]
+        private static void Door_Open_Postfix(Door __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
+        }
+
+        [HarmonyPatch(typeof(Door), "Close")]
+        [HarmonyPostfix]
+        private static void Door_Close_Postfix(Door __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
+        }
+
+        [HarmonyPatch(typeof(Door), "Animation_DoorClosed")]
+        [HarmonyPostfix]
+        private static void Door_AnimationClosed_Postfix(Door __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
         }
 
         [HarmonyPatch(typeof(LightSingularityManager), "OnBlockIsCreated")]

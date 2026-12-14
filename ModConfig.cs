@@ -42,6 +42,8 @@ namespace RaftAAALighting
 
         // 1. Wall Light-Leak Fix
         public ConfigEntry<bool> EnableLightLeakFix;
+        public ConfigEntry<bool> EnableCachedShadowMaps;
+        public ConfigEntry<int> RealtimeDynamicShadowLights;
         public ConfigEntry<bool> ForceTwoSidedStructuralShadows;
         public ConfigEntry<bool> CombineRaftShadowMeshes;
         public ConfigEntry<bool> OptimizeSmallPropShadows;
@@ -137,6 +139,10 @@ namespace RaftAAALighting
             // 1. Wall Light-Leak Fix
             EnableLightLeakFix = config.Bind("1. Wall Light-Leak Fix", "EnableLightLeakFix", true,
                 "Enable stable dynamic point/spot light shadows to fix lights bleeding through walls.");
+            EnableCachedShadowMaps = config.Bind("1. Wall Light-Leak Fix", "EnableCachedShadowMaps", true,
+                "Route B: Cache Raft local-space shadow cubemaps (0 Pass/frame in steady state, wave-invariant!) for non-nearest lights while keeping nearest lights real-time.");
+            RealtimeDynamicShadowLights = config.Bind("1. Wall Light-Leak Fix", "RealtimeDynamicShadowLights", 2,
+                new ConfigDescription("Number of nearest Raft lights kept as real-time dynamic shadows (player/door shadows). Remaining lights up to MaxShadowPointLights use 0-Pass cached cubemaps.", new AcceptableValueRange<int>(0, 12)));
             ForceTwoSidedStructuralShadows = config.Bind("1. Wall Light-Leak Fix", "ForceTwoSidedStructuralShadows", true,
                 "Upgrade opaque structural blocks (walls, floors, roofs, doors) to TwoSided shadow casting to seal thin-wall light leaks while excluding furniture and lamp housings.");
             CombineRaftShadowMeshes = config.Bind("1. Wall Light-Leak Fix", "CombineRaftShadowMeshes", true,
@@ -338,6 +344,7 @@ namespace RaftAAALighting
             {
                 case QualityPreset.Vanilla:
                     EnableLightLeakFix.Value = false;
+                    EnableCachedShadowMaps.Value = false;
                     ForceTwoSidedStructuralShadows.Value = false;
                     CombineRaftShadowMeshes.Value = false;
                     OptimizeSmallPropShadows.Value = false;
@@ -354,11 +361,13 @@ namespace RaftAAALighting
 
                 case QualityPreset.Performance:
                     EnableLightLeakFix.Value = true;
+                    EnableCachedShadowMaps.Value = true;
+                    RealtimeDynamicShadowLights.Value = 1;
                     ForceTwoSidedStructuralShadows.Value = true;
                     CombineRaftShadowMeshes.Value = true;
                     OptimizeSmallPropShadows.Value = true;
                     RaftLightsOnly.Value = true;
-                    MaxShadowPointLights.Value = 6;
+                    MaxShadowPointLights.Value = 10;
                     ShadowMaxDistance.Value = 32f;
                     EnableFarShadowOptimization.Value = true;
                     FarShadowOptDistance.Value = 10f;
@@ -409,11 +418,13 @@ namespace RaftAAALighting
 
                 case QualityPreset.Balanced:
                     EnableLightLeakFix.Value = true;
+                    EnableCachedShadowMaps.Value = true;
+                    RealtimeDynamicShadowLights.Value = 2;
                     ForceTwoSidedStructuralShadows.Value = true;
                     CombineRaftShadowMeshes.Value = true;
                     OptimizeSmallPropShadows.Value = true;
                     RaftLightsOnly.Value = true;
-                    MaxShadowPointLights.Value = 10;
+                    MaxShadowPointLights.Value = 14;
                     ShadowMaxDistance.Value = 45f;
                     EnableFarShadowOptimization.Value = true;
                     FarShadowOptDistance.Value = 14f;
@@ -466,11 +477,13 @@ namespace RaftAAALighting
 
                 case QualityPreset.AAAUltra:
                     EnableLightLeakFix.Value = true;
+                    EnableCachedShadowMaps.Value = true;
+                    RealtimeDynamicShadowLights.Value = 3;
                     ForceTwoSidedStructuralShadows.Value = true;
                     CombineRaftShadowMeshes.Value = true;
                     OptimizeSmallPropShadows.Value = true;
                     RaftLightsOnly.Value = true;
-                    MaxShadowPointLights.Value = 16;
+                    MaxShadowPointLights.Value = 20;
                     ShadowMaxDistance.Value = 65f;
                     EnableFarShadowOptimization.Value = true;
                     FarShadowOptDistance.Value = 22f;

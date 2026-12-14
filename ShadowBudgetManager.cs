@@ -34,10 +34,14 @@ namespace RaftAAALighting
             public bool IsRaftLight;
             public bool HasVolumetricLight;
             public bool IsManaged;
+            public bool GameWantsEnabled;
+            public bool IsCachedHandedOff;
 
             // Hysteresis state (prevents ping-ponging & resolution/filter flicker)
             public bool IsActiveShadow;
+            public bool IsRealtimeTier;
             public float HoldUntilTime;
+            public float RealtimeHoldUntilTime;
             public bool FarHardTierActive;
             public bool FarLowResTierActive;
 
@@ -77,6 +81,7 @@ namespace RaftAAALighting
 
         private readonly ModConfig _cfg;
         private readonly RaftShadowProxyManager _proxy = new RaftShadowProxyManager();
+        private readonly CachedPointShadowManager _cachedShadows;
         private readonly Dictionary<int, TrackedLight> _lights = new Dictionary<int, TrackedLight>(128);
         private readonly List<int> _deadLightKeys = new List<int>(16);
         private readonly List<Candidate> _candidates = new List<Candidate>(64);
@@ -98,6 +103,7 @@ namespace RaftAAALighting
         private bool _wasTwoSided = true;
         private bool _wasProxyCombined = true;
         private bool _wasClutterOpt = true;
+        private bool _wasCachedShadowsOn = true;
         private int _handCameraLayer = -1;
         private int _uiLayer = 5;
         private int _excludeLightLayersMask;
@@ -107,7 +113,11 @@ namespace RaftAAALighting
         public int TotalTrackedLights { get; private set; }
         public int VisibleLights { get; private set; }
         public int ShadowCastingLights { get; private set; }
+        public int RealtimeShadowLights { get; private set; }
+        public int CachedShadowLights { get; private set; }
         public int ActiveShadowPasses { get; private set; }
+        public int LastFrameBakedFaces { get { return _cachedShadows != null ? _cachedShadows.LastFrameBakedFaces : 0; } }
+        public bool CachedShadowsAvailable { get { return _cachedShadows != null && _cachedShadows.IsAvailable; } }
         public int UpgradedRendererCount { get { return _modifiedRenderers.Count + _proxy.BakedRendererCount; } }
         public int ProxyBakedCount { get { return _proxy.BakedRendererCount; } }
         public int ProxyChunkCount { get { return _proxy.ActiveChunkCount; } }
@@ -116,6 +126,7 @@ namespace RaftAAALighting
         public ShadowBudgetManager(ModConfig cfg)
         {
             _cfg = cfg;
+            _cachedShadows = new CachedPointShadowManager(cfg);
             _handCameraLayer = LayerMask.NameToLayer("HandCamera");
             _uiLayer = LayerMask.NameToLayer("UI");
         }
@@ -125,15 +136,65 @@ namespace RaftAAALighting
             _scheduleDirty = true;
         }
 
+        public void InvalidateCachedShadowsNear(Vector3 worldPos, float extraRadius = 2.0f)
+        {
+            if (_cachedShadows != null) _cachedShadows.InvalidateNearWorldPoint(worldPos, extraRadius);
+        }
+
+        public void InvalidateAllCachedShadows()
+        {
+            if (_cachedShadows != null) _cachedShadows.InvalidateAll();
+        }
+
+        public bool ShouldSuppressNativeLightEnable(Light light)
+        {
+            if (light == null) return false;
+            TrackedLight entry;
+            if (_lights.TryGetValue(light.GetInstanceID(), out entry) && entry.IsCachedHandedOff)
+            {
+                entry.GameWantsEnabled = true;
+                return true;
+            }
+            return false;
+        }
+
+        public void OnGameSetLightActive(Light light, bool value)
+        {
+            if (light == null) return;
+            TrackedLight entry;
+            if (_lights.TryGetValue(light.GetInstanceID(), out entry))
+            {
+                entry.GameWantsEnabled = value;
+                if (entry.IsCachedHandedOff)
+                {
+                    if (!value)
+                    {
+                        _cachedShadows.ReleaseLight(light);
+                        entry.IsCachedHandedOff = false;
+                        light.enabled = false;
+                    }
+                    else
+                    {
+                        // Keep native light disabled while cached renderer handles it, mark schedule dirty to refresh
+                        light.enabled = false;
+                    }
+                }
+                _scheduleDirty = true;
+            }
+        }
+
         public void OnSceneLoaded()
         {
             _proxy.OnSceneLoaded();
+            if (_cachedShadows != null) _cachedShadows.OnSceneLoaded();
             _lights.Clear();
             _modifiedRenderers.Clear();
             _processedBlockIds.Clear();
             _pendingBlocks.Clear();
             CulledClutterShadowCount = 0;
             ActiveShadowPasses = 0;
+            RealtimeShadowLights = 0;
+            CachedShadowLights = 0;
             _nextLightScanTime = Time.unscaledTime + 0.5f;
             _nextBlockScanTime = Time.unscaledTime + 0.8f;
             _nextScheduleTime = 0f;
@@ -146,6 +207,7 @@ namespace RaftAAALighting
             RestoreAllLights();
             RestoreAllRenderers();
             _proxy.Dispose();
+            if (_cachedShadows != null) _cachedShadows.Dispose();
         }
 
         public void RegisterLight(Light light, bool isSingularity = false)
@@ -175,8 +237,12 @@ namespace RaftAAALighting
                 IsRaftLight = raftLight,
                 HasVolumetricLight = hasVolumetric,
                 IsManaged = false,
+                GameWantsEnabled = light.enabled,
+                IsCachedHandedOff = false,
                 IsActiveShadow = false,
+                IsRealtimeTier = false,
                 HoldUntilTime = 0f,
+                RealtimeHoldUntilTime = 0f,
                 FarHardTierActive = false,
                 FarLowResTierActive = false
             };
@@ -191,6 +257,10 @@ namespace RaftAAALighting
             {
                 _pendingBlocks.Enqueue(block);
             }
+            if (_cachedShadows != null)
+            {
+                _cachedShadows.InvalidateNearWorldPoint(block.transform.position, 2.5f);
+            }
         }
 
         public void OnBlockRemoved(Block block)
@@ -199,6 +269,10 @@ namespace RaftAAALighting
             {
                 _processedBlockIds.Remove(block.GetInstanceID());
                 _proxy.NotifyBlockRemoved(block);
+                if (_cachedShadows != null)
+                {
+                    _cachedShadows.InvalidateNearWorldPoint(block.transform.position, 2.5f);
+                }
             }
         }
 
@@ -297,10 +371,39 @@ namespace RaftAAALighting
             if (!enabled || cam == null)
             {
                 ShadowCastingLights = 0;
+                RealtimeShadowLights = 0;
+                CachedShadowLights = 0;
                 ActiveShadowPasses = 0;
                 VisibleLights = 0;
                 TotalTrackedLights = _lights.Count;
+                if (_cachedShadows != null) _cachedShadows.RenderAndCommit(null);
                 return;
+            }
+
+            bool cachedOn = _cfg.EnableCachedShadowMaps.Value;
+            if (cachedOn)
+            {
+                _cachedShadows.EnsureInitialized();
+            }
+            if (cachedOn != _wasCachedShadowsOn)
+            {
+                _wasCachedShadowsOn = cachedOn;
+                if (!cachedOn)
+                {
+                    // Cleanly restore any lights currently handed off to cache
+                    foreach (var kv in _lights)
+                    {
+                        TrackedLight e = kv.Value;
+                        if (e.IsCachedHandedOff && e.Light != null)
+                        {
+                            _cachedShadows.ReleaseLight(e.Light);
+                            e.Light.enabled = e.GameWantsEnabled;
+                            e.IsCachedHandedOff = false;
+                            e.HasAppliedState = false;
+                        }
+                    }
+                }
+                _scheduleDirty = true;
             }
 
             // Periodic amortized light discovery (every 8s; raft LightSingularities register immediately via Harmony hook)
@@ -310,7 +413,7 @@ namespace RaftAAALighting
                 ScanSceneLights();
             }
 
-            // Throttled 4 Hz / 0.5m movement scheduling (zero per-frame frustum or property churn!)
+            // Throttled 4 Hz / 0.5m movement scheduling (or immediate when warmup baking finished a light!)
             Vector3 camPos = cam.transform.position;
             bool movedEnough = !_hasLastScheduleCamPos || (camPos - _lastScheduleCamPos).sqrMagnitude >= ScheduleMoveThresholdSq;
             if (_scheduleDirty || movedEnough || now >= _nextScheduleTime)
@@ -319,7 +422,15 @@ namespace RaftAAALighting
                 _lastScheduleCamPos = camPos;
                 _hasLastScheduleCamPos = true;
                 _nextScheduleTime = now + ScheduleIntervalSeconds;
-                ScheduleShadows(camPos, now);
+                ScheduleShadows(cam, camPos, now);
+            }
+
+            // Bake dirty cubemap faces (0 faces/frame in steady state!) and update CameraEvent.AfterLighting CommandBuffer
+            _cachedShadows.RenderAndCommit(cam);
+            if (_cachedShadows.LastFrameBakedFaces > 0)
+            {
+                // Re-run scheduling next frame so freshly baked lights hand off immediately with zero delay
+                _scheduleDirty = true;
             }
         }
 
@@ -640,13 +751,15 @@ namespace RaftAAALighting
             return true;
         }
 
-        private void ScheduleShadows(Vector3 camPos, float now)
+        private void ScheduleShadows(Camera cam, Vector3 camPos, float now)
         {
             if (_lights.Count == 0)
             {
                 TotalTrackedLights = 0;
                 VisibleLights = 0;
                 ShadowCastingLights = 0;
+                RealtimeShadowLights = 0;
+                CachedShadowLights = 0;
                 ActiveShadowPasses = 0;
                 return;
             }
@@ -664,6 +777,14 @@ namespace RaftAAALighting
             float nearPlane = _cfg.PointShadowNearPlane.Value;
             int excludeMask = GetExcludeLightLayersMask();
 
+            bool canUseCache = _cfg.EnableCachedShadowMaps.Value &&
+                               _cachedShadows != null &&
+                               _cachedShadows.IsAvailable &&
+                               cam.actualRenderingPath == RenderingPath.DeferredShading;
+            int realtimeCap = canUseCache ? Mathf.Clamp(_cfg.RealtimeDynamicShadowLights.Value, 0, 16) : budget;
+
+            if (_cachedShadows != null) _cachedShadows.BeginFrameSelection();
+
             _deadLightKeys.Clear();
             _candidates.Clear();
 
@@ -677,6 +798,12 @@ namespace RaftAAALighting
                 {
                     _deadLightKeys.Add(kv.Key);
                     continue;
+                }
+
+                // Sync native enabled flag when we are NOT overriding it via cache handoff
+                if (!entry.IsCachedHandedOff)
+                {
+                    entry.GameWantsEnabled = l.enabled;
                 }
 
                 // Never hijack VolumetricLight point lights that had no vanilla shadows (avoids SHADOWS_CUBE raymarching collapse!)
@@ -693,7 +820,7 @@ namespace RaftAAALighting
                     continue;
                 }
 
-                if (!l.enabled || !l.gameObject.activeInHierarchy || l.intensity <= 0.01f || l.range <= 0.1f)
+                if (!entry.GameWantsEnabled || !l.gameObject.activeInHierarchy || l.intensity <= 0.01f || l.range <= 0.1f)
                 {
                     DisableShadowImmediate(entry);
                     continue;
@@ -725,6 +852,15 @@ namespace RaftAAALighting
                     if (now < entry.HoldUntilTime)
                     {
                         score *= 2.0f;
+                    }
+                }
+                // Extra stickiness for Tier 0 real-time lights so Tier 0 <-> Tier 1 handoffs never flicker
+                if (entry.IsRealtimeTier && canUseCache)
+                {
+                    score *= 1.30f;
+                    if (now < entry.RealtimeHoldUntilTime)
+                    {
+                        score *= 1.50f;
                     }
                 }
 
@@ -765,9 +901,14 @@ namespace RaftAAALighting
                 }
             }
 
-            // Apply rock-solid full-strength shadows for top `selectCount` lights
+            // Hybrid assignment:
+            // - Top `realtimeCap` lights -> Tier 0 (native real-time dynamic shadows for player/door movement)
+            // - Remaining lights up to `selectCount` -> Tier 1 (cached local-space shadow cubemaps, 0 Pass/frame!)
             int activeShadows = 0;
+            int realtimeCount = 0;
+            int cachedCount = 0;
             int activePasses = 0;
+
             for (int i = 0; i < selectCount; i++)
             {
                 Candidate c = _candidates[i];
@@ -781,6 +922,64 @@ namespace RaftAAALighting
                 }
 
                 entry.IsManaged = true;
+                float targetStrength = Mathf.Max(0.95f, entry.OriginalStrength);
+
+                bool eligibleForCache = canUseCache && l.type == LightType.Point && entry.IsRaftLight;
+                bool useCachedTier = eligibleForCache && realtimeCount >= realtimeCap;
+
+                if (useCachedTier)
+                {
+                    entry.IsRealtimeTier = false;
+                    bool cacheReady = _cachedShadows.AssignLightAndCheckReady(l, targetStrength);
+                    if (cacheReady)
+                    {
+                        // Seamless handoff: disable native Light (0 real-time shadow passes!) and render from cached cubemap!
+                        if (l.shadows != LightShadows.None)
+                        {
+                            l.shadows = LightShadows.None;
+                            entry.AppliedShadows = LightShadows.None;
+                        }
+                        if (l.enabled)
+                        {
+                            l.enabled = false;
+                        }
+                        entry.IsCachedHandedOff = true;
+                        _cachedShadows.SetHandedOff(l, true);
+                        cachedCount++;
+                        activeShadows++;
+                        continue;
+                    }
+                    else
+                    {
+                        // Warming up cubemap (1st frame): keep native light alive so there is zero 1-frame dark blink!
+                        _cachedShadows.SetHandedOff(l, false);
+                        if (entry.IsCachedHandedOff)
+                        {
+                            l.enabled = entry.GameWantsEnabled;
+                            entry.IsCachedHandedOff = false;
+                        }
+                    }
+                }
+                else
+                {
+                    // Tier 0: native real-time dynamic shadows
+                    if (!entry.IsRealtimeTier)
+                    {
+                        entry.IsRealtimeTier = true;
+                        entry.RealtimeHoldUntilTime = now + MinShadowHoldSeconds;
+                    }
+                    if (entry.IsCachedHandedOff)
+                    {
+                        _cachedShadows.ReleaseLight(l);
+                        l.enabled = entry.GameWantsEnabled;
+                        entry.IsCachedHandedOff = false;
+                        entry.HasAppliedState = false;
+                    }
+                    else if (_cachedShadows != null)
+                    {
+                        _cachedShadows.ReleaseLight(l);
+                    }
+                }
 
                 // Artifact-free far-distance optimizations (wide hysteresis deadbands, zero light-leaks!)
                 LightShadows targetShadowType;
@@ -821,8 +1020,6 @@ namespace RaftAAALighting
                     targetRes = nearRes;
                 }
 
-                // Always keep FULL shadow strength (never fade shadows to 0 while the light stays on!)
-                float targetStrength = Mathf.Max(0.95f, entry.OriginalStrength);
                 int targetMask = entry.IsSingularity ? (entry.OriginalCullingMask & ~excludeMask) : entry.OriginalCullingMask;
 
                 if (!entry.HasAppliedState || entry.AppliedShadows != targetShadowType)
@@ -861,6 +1058,7 @@ namespace RaftAAALighting
                     entry.AppliedCullingMask = targetMask;
                 }
                 entry.HasAppliedState = true;
+                realtimeCount++;
                 activeShadows++;
                 activePasses += (l.type == LightType.Point ? 6 : 1);
             }
@@ -874,26 +1072,39 @@ namespace RaftAAALighting
             TotalTrackedLights = _lights.Count;
             VisibleLights = inRangeCount;
             ShadowCastingLights = activeShadows;
+            RealtimeShadowLights = realtimeCount;
+            CachedShadowLights = cachedCount;
             ActiveShadowPasses = activePasses;
         }
 
-        private static void DisableShadowImmediate(TrackedLight entry)
+        private void DisableShadowImmediate(TrackedLight entry)
         {
-            if (entry.IsManaged && entry.Light != null)
+            if (entry.Light != null)
             {
-                if (entry.Light.shadows != entry.OriginalShadows)
+                if (_cachedShadows != null) _cachedShadows.ReleaseLight(entry.Light);
+                if (entry.IsCachedHandedOff)
                 {
-                    entry.Light.shadows = entry.OriginalShadows;
-                    entry.AppliedShadows = entry.OriginalShadows;
+                    entry.Light.enabled = entry.GameWantsEnabled;
+                    entry.IsCachedHandedOff = false;
                 }
-                if (entry.Light.cullingMask != entry.OriginalCullingMask)
+                if (entry.IsManaged)
                 {
-                    entry.Light.cullingMask = entry.OriginalCullingMask;
-                    entry.AppliedCullingMask = entry.OriginalCullingMask;
+                    if (entry.Light.shadows != entry.OriginalShadows)
+                    {
+                        entry.Light.shadows = entry.OriginalShadows;
+                        entry.AppliedShadows = entry.OriginalShadows;
+                    }
+                    if (entry.Light.cullingMask != entry.OriginalCullingMask)
+                    {
+                        entry.Light.cullingMask = entry.OriginalCullingMask;
+                        entry.AppliedCullingMask = entry.OriginalCullingMask;
+                    }
                 }
             }
             entry.IsActiveShadow = false;
+            entry.IsRealtimeTier = false;
             entry.HoldUntilTime = 0f;
+            entry.RealtimeHoldUntilTime = 0f;
             entry.FarHardTierActive = false;
             entry.FarLowResTierActive = false;
             entry.AppliedStrength = 0f;
@@ -905,7 +1116,14 @@ namespace RaftAAALighting
             foreach (var kv in _lights)
             {
                 TrackedLight entry = kv.Value;
-                if (entry.Light == null || !entry.IsManaged) continue;
+                if (entry.Light == null) continue;
+                if (_cachedShadows != null) _cachedShadows.ReleaseLight(entry.Light);
+                if (entry.IsCachedHandedOff)
+                {
+                    entry.Light.enabled = entry.GameWantsEnabled;
+                    entry.IsCachedHandedOff = false;
+                }
+                if (!entry.IsManaged) continue;
                 entry.Light.shadows = entry.OriginalShadows;
                 entry.Light.shadowBias = entry.OriginalBias;
                 entry.Light.shadowNormalBias = entry.OriginalNormalBias;
@@ -915,12 +1133,16 @@ namespace RaftAAALighting
                 entry.Light.cullingMask = entry.OriginalCullingMask;
                 entry.IsManaged = false;
                 entry.IsActiveShadow = false;
+                entry.IsRealtimeTier = false;
                 entry.HoldUntilTime = 0f;
+                entry.RealtimeHoldUntilTime = 0f;
                 entry.FarHardTierActive = false;
                 entry.FarLowResTierActive = false;
                 entry.HasAppliedState = false;
             }
             ActiveShadowPasses = 0;
+            RealtimeShadowLights = 0;
+            CachedShadowLights = 0;
         }
 
         public void RestoreAllRenderers()
