@@ -1,0 +1,229 @@
+using System;
+using BepInEx;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace RaftAAALighting
+{
+    [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+    public sealed class RaftAAALightingPlugin : BaseUnityPlugin
+    {
+        public const string PluginGuid = "com.raft.aaalighting";
+        public const string PluginName = "Raft AAA Lighting & Shadow Fix";
+        public const string PluginVersion = "4.3.0";
+
+        internal static RaftAAALightingPlugin Instance { get; private set; }
+        internal static ManualLogSource Log { get; private set; }
+
+        internal ModConfig ModCfg { get; private set; }
+        internal WeatherAtmosphereTracker Weather { get; private set; }
+        internal RainOcclusionManager RainOcclusion { get; private set; }
+        internal DeckPuddleAndRippleManager DeckPuddles { get; private set; }
+        internal ShadowBudgetManager Shadows { get; private set; }
+        internal PipelineAndVisualsManager Pipeline { get; private set; }
+        internal MaterialRefinementManager Materials { get; private set; }
+        internal WaterEnhancementManager Water { get; private set; }
+        internal ConfigOverlayUI OverlayUI { get; private set; }
+
+        private Harmony _harmony;
+
+        private void Awake()
+        {
+            Instance = this;
+            Log = Logger;
+
+            ModCfg = new ModConfig(Config);
+            Weather = new WeatherAtmosphereTracker();
+            RainOcclusion = new RainOcclusionManager(ModCfg, Weather);
+            DeckPuddles = new DeckPuddleAndRippleManager(ModCfg, Weather, RainOcclusion);
+            Shadows = new ShadowBudgetManager(ModCfg);
+            Pipeline = new PipelineAndVisualsManager(ModCfg, Weather);
+            Materials = new MaterialRefinementManager(ModCfg, Weather, RainOcclusion);
+            Water = new WaterEnhancementManager(ModCfg, Weather);
+            OverlayUI = new ConfigOverlayUI(ModCfg, Shadows, Pipeline, Materials, Water, Weather, RainOcclusion, DeckPuddles);
+
+            SceneManager.sceneLoaded += OnSceneLoaded;
+
+            _harmony = new Harmony(PluginGuid);
+            try
+            {
+                _harmony.PatchAll(typeof(RaftLightingPatches));
+                Log.LogInfo(string.Format("{0} v{1} loaded! Press {2} in-game to open lighting panel.", PluginName, PluginVersion, ModCfg.ToggleUIKey.Value));
+            }
+            catch (Exception ex)
+            {
+                Log.LogError("Failed to apply Harmony patches: " + ex);
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (OverlayUI != null) OverlayUI.FlushSave();
+            if (ModCfg != null) ModCfg.SaveNow();
+        }
+
+        private void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            try
+            {
+                if (OverlayUI != null) OverlayUI.FlushSave();
+                if (ModCfg != null) ModCfg.SaveNow();
+                if (Shadows != null)
+                {
+                    Shadows.RestoreAllLights();
+                    Shadows.RestoreAllRenderers();
+                }
+                if (Materials != null)
+                {
+                    Materials.RestoreAll();
+                    Materials.DisposeGeneratedTextures();
+                }
+                if (DeckPuddles != null) DeckPuddles.Dispose();
+                if (Water != null) Water.Restore();
+                if (_harmony != null) _harmony.UnpatchSelf();
+            }
+            catch { }
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            Weather.OnSceneLoaded();
+            RainOcclusion.OnSceneLoaded();
+            DeckPuddles.OnSceneLoaded();
+            Shadows.OnSceneLoaded();
+            Pipeline.OnSceneLoaded();
+            Materials.OnSceneLoaded();
+            Water.OnSceneLoaded();
+        }
+
+        private void Update()
+        {
+            Weather.Tick();
+            OverlayUI.Update();
+        }
+
+        private void LateUpdate()
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            RainOcclusion.Tick(cam);
+            Shadows.Tick(cam);
+            Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights);
+            Materials.Tick(cam);
+            DeckPuddles.Tick(cam);
+            Water.Tick();
+        }
+
+        private void OnGUI()
+        {
+            OverlayUI.OnGUI();
+        }
+    }
+
+    internal static class RaftLightingPatches
+    {
+        [HarmonyPatch(typeof(SkyManager), "HandleEnvironmentLight")]
+        [HarmonyPostfix]
+        private static void SkyManager_HandleEnvironmentLight_Postfix(SkyManager __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Pipeline != null)
+                inst.Pipeline.OnSkyEnvironmentLightUpdated(__instance);
+        }
+
+        [HarmonyPatch(typeof(LightSingularityManager), "SetLightDefaults")]
+        [HarmonyPostfix]
+        private static void LightSingularityManager_SetLightDefaults_Postfix(LightSingularity singularity)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (singularity != null && singularity.LightComponent != null && inst != null && inst.Shadows != null)
+                inst.Shadows.RegisterLight(singularity.LightComponent, true);
+        }
+
+        [HarmonyPatch(typeof(LightSingularity), "AverageOutSingularityPosition")]
+        [HarmonyPostfix]
+        private static void LightSingularity_AverageOutSingularityPosition_Postfix(LightSingularity __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null)
+                inst.Shadows.NudgeSingularityAwayFromWalls(__instance);
+        }
+
+        [HarmonyPatch(typeof(LightSingularityManager), "OnBlockIsCreated")]
+        [HarmonyPostfix]
+        private static void LightSingularityManager_OnBlockIsCreated_Postfix(Block p_block)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (p_block == null || inst == null) return;
+
+            if (inst.Shadows != null)
+                inst.Shadows.EnqueueBlock(p_block);
+            if (inst.Materials != null)
+                inst.Materials.EnqueueBlock(p_block);
+            if (inst.RainOcclusion != null)
+                inst.RainOcclusion.InvalidateAroundWorldPoint(p_block.transform.position);
+        }
+
+        [HarmonyPatch(typeof(BlockCreator), "RemoveBlock")]
+        [HarmonyPrefix]
+        private static void BlockCreator_RemoveBlock_Prefix(Block block)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (block == null || inst == null) return;
+
+            if (inst.Shadows != null)
+                inst.Shadows.OnBlockRemoved(block);
+            if (inst.RainOcclusion != null)
+                inst.RainOcclusion.InvalidateAroundWorldPoint(block.transform.position);
+        }
+
+        [HarmonyPatch(typeof(Weather_Particle), "Awake")]
+        [HarmonyPostfix]
+        private static void Weather_Particle_Awake_Postfix(Weather_Particle __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (__instance != null && inst != null && inst.RainOcclusion != null)
+                inst.RainOcclusion.RegisterWeatherParticle(__instance);
+        }
+
+        [HarmonyPatch(typeof(Weather_Particle), "StartWeather")]
+        [HarmonyPostfix]
+        private static void Weather_Particle_StartWeather_Postfix(Weather_Particle __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (__instance != null && inst != null && inst.RainOcclusion != null)
+                inst.RainOcclusion.RegisterWeatherParticle(__instance);
+        }
+
+        [HarmonyPatch(typeof(UltimateWater.PlanarReflection), "SetCameraSettings")]
+        [HarmonyPostfix]
+        private static void PlanarReflection_SetCameraSettings_Postfix(Camera source, Camera destination)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Water != null)
+                inst.Water.OnPlanarSetCameraSettings(source, destination);
+        }
+
+        [HarmonyPatch(typeof(GraphicsSettingsBox), "ApplyCustomProperties")]
+        [HarmonyPostfix]
+        private static void GraphicsSettingsBox_ApplyCustomProperties_Postfix()
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Pipeline != null)
+                inst.Pipeline.MarkDirty();
+        }
+
+        [HarmonyPatch(typeof(GraphicsSettingsBox), "LoadPostEffectSettings")]
+        [HarmonyPostfix]
+        private static void GraphicsSettingsBox_LoadPostEffectSettings_Postfix()
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Pipeline != null)
+                inst.Pipeline.MarkDirty();
+        }
+    }
+}
