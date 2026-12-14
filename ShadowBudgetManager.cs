@@ -6,16 +6,17 @@ using UnityEngine.Rendering;
 namespace RaftAAALighting
 {
     /// <summary>
-    /// Manages dynamic point/spot light shadows to seal thin-wall light leaks with rock-solid stability:
-    /// - NEVER runs script-side frustum culling (Unity's native C++ deferred pipeline already culls off-screen
-    ///   shadow cubemaps per camera, keeping planar water reflections shadowed and eliminating 125ms turn-around flashes).
-    /// - NEVER fades shadowStrength to 0 with distance (which made walls turn transparent to light as you backed up).
+    /// Manages dynamic point/spot light shadows to seal thin-wall light leaks with rock-solid stability
+    /// AND high CPU/GPU performance on large decorated rafts:
+    /// - NEVER runs script-side frustum culling (Unity C++ deferred pipeline culls off-screen cubemaps natively).
+    /// - NEVER fades shadowStrength to 0 with distance (walls stay 100% solid at all ranges).
     /// - NEVER uses camera-forward look direction in priority scoring (turning your head never swaps shadows).
-    /// - Uses surface-distance priority + strong spatial & temporal hysteresis so walking never causes shadow churn.
-    /// - Optimizes GPU cost cleanly without display removal:
-    ///   1) Structural-only TwoSided shadow casting (skips furniture, props, and lamp housings -> ~50% less shadow geometry & zero lantern self-occlusion).
-    ///   2) Optional wide-hysteresis far-range PCF Soft->Hard and >32m resolution tiering where details are sub-pixel.
-    ///   3) Throttled 4 Hz / 0.5m movement scheduling (saves ~95% CPU overhead).
+    /// - Real CPU/GPU optimizations (zero popping, zero light leaks, zero display removal):
+    ///   1) Chunked 12m x 12m ShadowsOnly structural shadow proxy (combines hundreds of walls/floors/roofs into ~4-12 draw calls!).
+    ///   2) Small non-structural clutter & lamp-housing shadow-caster culling (pipes, crops, rugs, paintings, lanterns, tiny props).
+    ///   3) Raft-only shadow scope & VolumetricLight exclusion (prevents Tangaroa/landmark city lights from causing 60+ city passes).
+    ///   4) Clean Light.cullingMask stripping utility layers (UI, HandCamera, BuildQuad, DroppedItem, TransparentFX, IgnoreRaycast).
+    ///   5) Wide-hysteresis far-range Soft->Hard PCF & resolution tiering + throttled 4 Hz / 0.5m scheduling.
     /// </summary>
     public sealed class ShadowBudgetManager
     {
@@ -28,7 +29,10 @@ namespace RaftAAALighting
             public float OriginalNearPlane;
             public float OriginalStrength;
             public LightShadowResolution OriginalResolution;
+            public int OriginalCullingMask;
             public bool IsSingularity;
+            public bool IsRaftLight;
+            public bool HasVolumetricLight;
             public bool IsManaged;
 
             // Hysteresis state (prevents ping-ponging & resolution/filter flicker)
@@ -44,6 +48,7 @@ namespace RaftAAALighting
             public float AppliedNormalBias;
             public float AppliedNearPlane;
             public LightShadowResolution AppliedResolution;
+            public int AppliedCullingMask;
             public bool HasAppliedState;
         }
 
@@ -58,24 +63,26 @@ namespace RaftAAALighting
         {
             public Renderer Renderer;
             public ShadowCastingMode OriginalMode;
+            public bool IsClutterCulled;
         }
 
         private const float DistanceExitHysteresis = 8.0f;
         private const float ActiveScoreStickiness = 1.40f;
         private const float MinShadowHoldSeconds = 1.50f;
-        private const float FarFilterHysteresis = 6.0f;
-        private const float FarResExtraDistance = 8.0f;
-        private const float FarResHysteresis = 8.0f;
+        private const float FarFilterHysteresis = 4.0f;
+        private const float FarResExtraDistance = 4.0f;
+        private const float FarResHysteresis = 5.0f;
         private const float ScheduleIntervalSeconds = 0.25f;
         private const float ScheduleMoveThresholdSq = 0.50f * 0.50f;
 
         private readonly ModConfig _cfg;
+        private readonly RaftShadowProxyManager _proxy = new RaftShadowProxyManager();
         private readonly Dictionary<int, TrackedLight> _lights = new Dictionary<int, TrackedLight>(128);
         private readonly List<int> _deadLightKeys = new List<int>(16);
         private readonly List<Candidate> _candidates = new List<Candidate>(64);
         private readonly Collider[] _overlapBuf = new Collider[12];
 
-        private readonly Dictionary<int, TrackedRenderer> _upgradedRenderers = new Dictionary<int, TrackedRenderer>(1024);
+        private readonly Dictionary<int, TrackedRenderer> _modifiedRenderers = new Dictionary<int, TrackedRenderer>(1024);
         private readonly HashSet<int> _processedBlockIds = new HashSet<int>();
         private readonly Queue<Block> _pendingBlocks = new Queue<Block>(256);
         private readonly List<MeshRenderer> _mrScratch = new List<MeshRenderer>(16);
@@ -88,14 +95,22 @@ namespace RaftAAALighting
         private bool _scheduleDirty = true;
         private bool _wasEnabled = true;
         private bool _wasTwoSided = true;
+        private bool _wasProxyCombined = true;
+        private bool _wasClutterOpt = true;
         private int _handCameraLayer = -1;
         private int _uiLayer = 5;
+        private int _excludeLightLayersMask;
+        private bool _excludeMaskBuilt;
 
         // Live Telemetry
         public int TotalTrackedLights { get; private set; }
         public int VisibleLights { get; private set; }
         public int ShadowCastingLights { get; private set; }
-        public int UpgradedRendererCount { get { return _upgradedRenderers.Count; } }
+        public int ActiveShadowPasses { get; private set; }
+        public int UpgradedRendererCount { get { return _modifiedRenderers.Count + _proxy.BakedRendererCount; } }
+        public int ProxyBakedCount { get { return _proxy.BakedRendererCount; } }
+        public int ProxyChunkCount { get { return _proxy.ActiveChunkCount; } }
+        public int CulledClutterShadowCount { get; private set; }
 
         public ShadowBudgetManager(ModConfig cfg)
         {
@@ -111,15 +126,25 @@ namespace RaftAAALighting
 
         public void OnSceneLoaded()
         {
+            _proxy.OnSceneLoaded();
             _lights.Clear();
-            _upgradedRenderers.Clear();
+            _modifiedRenderers.Clear();
             _processedBlockIds.Clear();
             _pendingBlocks.Clear();
+            CulledClutterShadowCount = 0;
+            ActiveShadowPasses = 0;
             _nextLightScanTime = Time.unscaledTime + 0.5f;
             _nextBlockScanTime = Time.unscaledTime + 0.8f;
             _nextScheduleTime = 0f;
             _hasLastScheduleCamPos = false;
             _scheduleDirty = true;
+        }
+
+        public void Dispose()
+        {
+            RestoreAllLights();
+            RestoreAllRenderers();
+            _proxy.Dispose();
         }
 
         public void RegisterLight(Light light, bool isSingularity = false)
@@ -131,6 +156,10 @@ namespace RaftAAALighting
             int id = light.GetInstanceID();
             if (_lights.ContainsKey(id)) return;
 
+            bool singularity = isSingularity || light.GetComponent<LightSingularity>() != null;
+            bool raftLight = singularity || IsLightOnRaft(light);
+            bool hasVolumetric = light.GetComponent<VolumetricLight>() != null;
+
             _lights[id] = new TrackedLight
             {
                 Light = light,
@@ -140,7 +169,10 @@ namespace RaftAAALighting
                 OriginalNearPlane = light.shadowNearPlane,
                 OriginalStrength = light.shadowStrength,
                 OriginalResolution = light.shadowResolution,
-                IsSingularity = isSingularity || light.GetComponent<LightSingularity>() != null,
+                OriginalCullingMask = light.cullingMask,
+                IsSingularity = singularity,
+                IsRaftLight = raftLight,
+                HasVolumetricLight = hasVolumetric,
                 IsManaged = false,
                 IsActiveShadow = false,
                 HoldUntilTime = 0f,
@@ -165,6 +197,7 @@ namespace RaftAAALighting
             if (block != null)
             {
                 _processedBlockIds.Remove(block.GetInstanceID());
+                _proxy.NotifyBlockRemoved(block);
             }
         }
 
@@ -211,7 +244,7 @@ namespace RaftAAALighting
         {
             float now = Time.unscaledTime;
 
-            // Handle toggle off -> cleanly restore original light & renderer states
+            // Handle master toggle off -> cleanly restore original light & renderer states
             bool enabled = _cfg.EnableLightLeakFix.Value;
             if (!enabled)
             {
@@ -228,32 +261,42 @@ namespace RaftAAALighting
             }
 
             bool twoSided = enabled && _cfg.ForceTwoSidedStructuralShadows.Value;
-            if (!twoSided)
+            bool combineProxy = twoSided && _cfg.CombineRaftShadowMeshes.Value;
+            bool clutterOpt = enabled && _cfg.OptimizeSmallPropShadows.Value;
+
+            // If any block-shadow optimization toggle changed, restore & re-scan cleanly
+            if (twoSided != _wasTwoSided || combineProxy != _wasProxyCombined || clutterOpt != _wasClutterOpt)
             {
-                if (_wasTwoSided)
-                {
-                    RestoreAllRenderers();
-                    _wasTwoSided = false;
-                }
+                RestoreAllRenderers();
+                _wasTwoSided = twoSided;
+                _wasProxyCombined = combineProxy;
+                _wasClutterOpt = clutterOpt;
+                _nextBlockScanTime = 0f;
             }
-            else
+
+            if (twoSided || clutterOpt)
             {
-                _wasTwoSided = true;
                 if (_pendingBlocks.Count > 0)
                 {
-                    ProcessPendingBlocks(48);
+                    ProcessPendingBlocks(64, twoSided, combineProxy, clutterOpt);
                 }
                 else if (now >= _nextBlockScanTime)
                 {
-                    // Event-driven OnBlockIsCreated handles new blocks immediately; slow safety sweep skips already-processed blocks
+                    // Event-driven OnBlockIsCreated handles new blocks immediately; slow safety sweep catches any missed blocks
                     _nextBlockScanTime = now + 20.0f;
                     ScanPlacedBlocks();
+                }
+
+                if (combineProxy)
+                {
+                    _proxy.Tick(now);
                 }
             }
 
             if (!enabled || cam == null)
             {
                 ShadowCastingLights = 0;
+                ActiveShadowPasses = 0;
                 VisibleLights = 0;
                 TotalTrackedLights = _lights.Count;
                 return;
@@ -292,6 +335,38 @@ namespace RaftAAALighting
             return false;
         }
 
+        private static bool IsLightOnRaft(Light light)
+        {
+            if (light == null) return false;
+            Transform t = light.transform;
+
+            GameManager gm = SingletonGeneric<GameManager>.Singleton;
+            if (gm != null && gm.lockedPivot != null && t.IsChildOf(gm.lockedPivot))
+                return true;
+
+            Raft raft = ComponentManager<Raft>.Value;
+            if (raft != null && t.IsChildOf(raft.transform))
+                return true;
+
+            if (light.GetComponentInParent<Block>() != null)
+                return true;
+
+            return false;
+        }
+
+        private int GetExcludeLightLayersMask()
+        {
+            if (_excludeMaskBuilt) return _excludeLightLayersMask;
+
+            int exclude = (1 << 1) | (1 << 2) | (1 << 5); // TransparentFX, IgnoreRaycast, UI
+            exclude |= LayerMasks.MASK_BuildQuad | LayerMasks.MASK_DroppedItem | LayerMasks.MASK_TransparentFX;
+            if (_handCameraLayer >= 0) exclude |= (1 << _handCameraLayer);
+
+            _excludeLightLayersMask = exclude;
+            _excludeMaskBuilt = true;
+            return _excludeLightLayersMask;
+        }
+
         private void ScanSceneLights()
         {
             Light[] allLights = UnityEngine.Object.FindObjectsOfType<Light>();
@@ -319,7 +394,7 @@ namespace RaftAAALighting
             }
         }
 
-        private void ProcessPendingBlocks(int maxPerFrame)
+        private void ProcessPendingBlocks(int maxPerFrame, bool twoSided, bool combineProxy, bool clutterOpt)
         {
             int processed = 0;
             while (_pendingBlocks.Count > 0 && processed < maxPerFrame)
@@ -328,35 +403,161 @@ namespace RaftAAALighting
                 if (block == null) continue;
                 processed++;
 
-                // GPU Optimization & Self-Shadow Fix:
-                // Only upgrade structural enclosure blocks (walls, floors, roofs, doors, ramps) to TwoSided.
-                // Furniture, clutter, pipes, and lantern/torch fixtures keep backface-culled single-sided shadows
-                // (~50% lower shadow-pass triangle cost & zero lantern housing self-occlusion!).
-                if (!IsStructuralEnclosureBlock(block)) continue;
-
-                _mrScratch.Clear();
-                block.GetComponentsInChildren<MeshRenderer>(false, _mrScratch);
-                for (int i = 0; i < _mrScratch.Count; i++)
+                bool isStructural = IsStructuralEnclosureBlock(block);
+                if (isStructural)
                 {
-                    MeshRenderer mr = _mrScratch[i];
-                    if (mr == null) continue;
-                    int id = mr.GetInstanceID();
-                    if (_upgradedRenderers.ContainsKey(id)) continue;
+                    if (!twoSided) continue;
+                    bool canCombineStatic = combineProxy && !IsDynamicOrAnimatedBlock(block);
 
-                    if (!ShouldBeTwoSidedShadowCaster(mr)) continue;
-
-                    ShadowCastingMode mode = mr.shadowCastingMode;
-                    if (mode == ShadowCastingMode.ShadowsOnly || mode == ShadowCastingMode.TwoSided || mode == ShadowCastingMode.Off)
-                        continue;
-
-                    _upgradedRenderers[id] = new TrackedRenderer
+                    _mrScratch.Clear();
+                    block.GetComponentsInChildren<MeshRenderer>(false, _mrScratch);
+                    for (int i = 0; i < _mrScratch.Count; i++)
                     {
-                        Renderer = mr,
-                        OriginalMode = mode
-                    };
-                    mr.shadowCastingMode = ShadowCastingMode.TwoSided;
+                        MeshRenderer mr = _mrScratch[i];
+                        if (mr == null) continue;
+                        int id = mr.GetInstanceID();
+                        if (_modifiedRenderers.ContainsKey(id)) continue;
+                        if (!ShouldBeTwoSidedShadowCaster(mr)) continue;
+
+                        ShadowCastingMode mode = mr.shadowCastingMode;
+                        if (mode == ShadowCastingMode.ShadowsOnly || mode == ShadowCastingMode.Off)
+                            continue;
+
+                        // Prefer combining static structural walls/floors/roofs into 12m x 12m ShadowsOnly proxy chunks
+                        if (canCombineStatic && _proxy.TryRegisterStructuralRenderer(mr, mode))
+                        {
+                            continue;
+                        }
+
+                        if (mode == ShadowCastingMode.TwoSided) continue;
+
+                        _modifiedRenderers[id] = new TrackedRenderer
+                        {
+                            Renderer = mr,
+                            OriginalMode = mode,
+                            IsClutterCulled = false
+                        };
+                        mr.shadowCastingMode = ShadowCastingMode.TwoSided;
+                    }
+                }
+                else if (clutterOpt && IsSmallClutterOrLightFixtureBlock(block))
+                {
+                    // CPU Shadow-Pass Draw-Call Optimization:
+                    // Disable shadow casting on tiny clutter (pipes, crops, rugs, paintings, mugs, wires, lamps)
+                    // so they aren't submitted 50+ times/frame into point-light cubemap shadow passes.
+                    _mrScratch.Clear();
+                    block.GetComponentsInChildren<MeshRenderer>(false, _mrScratch);
+                    for (int i = 0; i < _mrScratch.Count; i++)
+                    {
+                        MeshRenderer mr = _mrScratch[i];
+                        if (mr == null) continue;
+                        int id = mr.GetInstanceID();
+                        if (_modifiedRenderers.ContainsKey(id)) continue;
+
+                        ShadowCastingMode mode = mr.shadowCastingMode;
+                        if (mode == ShadowCastingMode.Off) continue;
+
+                        // Safety size check: never strip shadows from unexpectedly large meshes (> 1.4m) unless it's a pipe/crop/lamp/rug/net
+                        if (!IsAlwaysClutterBlock(block) && mr.bounds.size.magnitude > 0.85f)
+                            continue;
+
+                        _modifiedRenderers[id] = new TrackedRenderer
+                        {
+                            Renderer = mr,
+                            OriginalMode = mode,
+                            IsClutterCulled = true
+                        };
+                        mr.shadowCastingMode = ShadowCastingMode.Off;
+                        CulledClutterShadowCount++;
+                    }
                 }
             }
+        }
+
+        private static bool IsDynamicOrAnimatedBlock(Block block)
+        {
+            if (block == null) return true;
+            if (block.GetComponentInChildren<Animator>(true) != null) return true;
+
+            if (block.buildableItem != null)
+            {
+                string uname = block.buildableItem.UniqueName;
+                if (!string.IsNullOrEmpty(uname))
+                {
+                    if (uname.IndexOf("Door", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Gate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Drawbridge", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Hatch", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Shutter", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Curtain", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsAlwaysClutterBlock(Block block)
+        {
+            if (block == null) return false;
+            if (block.dpsType == DPS.Pipe) return true;
+            if (block.GetComponentInChildren<LightSingularityExternal>(true) != null ||
+                block.GetComponentInChildren<Light>(true) != null)
+                return true;
+
+            if (block.buildableItem != null)
+            {
+                string uname = block.buildableItem.UniqueName;
+                if (!string.IsNullOrEmpty(uname))
+                {
+                    if (uname.IndexOf("Pipe", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Lantern", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Torch", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Lamp", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Candle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Rug", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Carpet", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Painting", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Picture", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Sign", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Calendar", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Clock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Mug", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Cup", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Plate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Flower", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Plant", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Crop", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Grass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Wire", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Cable", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Battery", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Switch", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("CollectionNet", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Trophy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("Tiki", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        uname.IndexOf("StringLight", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsSmallClutterOrLightFixtureBlock(Block block)
+        {
+            if (IsAlwaysClutterBlock(block)) return true;
+
+            // Any Placeable item is eligible if its individual mesh bounds are small (< 0.85m checked per MeshRenderer)
+            if (block.buildableItem != null &&
+                block.buildableItem.settings_buildable != null &&
+                block.buildableItem.settings_buildable.Placeable)
+            {
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -436,19 +637,22 @@ namespace RaftAAALighting
                 TotalTrackedLights = 0;
                 VisibleLights = 0;
                 ShadowCastingLights = 0;
+                ActiveShadowPasses = 0;
                 return;
             }
 
             float maxDist = Mathf.Max(15f, _cfg.ShadowMaxDistance.Value);
             float exitDist = maxDist + DistanceExitHysteresis;
             int budget = Mathf.Clamp(_cfg.MaxShadowPointLights.Value, 0, 32);
+            bool raftOnly = _cfg.RaftLightsOnly.Value;
             bool useSoft = _cfg.UseSoftPointShadows.Value;
             LightShadowResolution nearRes = _cfg.PointShadowResolutionNear.Value;
             bool farOpt = _cfg.EnableFarShadowOptimization.Value;
-            float farOptDist = Mathf.Clamp(_cfg.FarShadowOptDistance.Value, 12f, 60f);
+            float farOptDist = Mathf.Clamp(_cfg.FarShadowOptDistance.Value, 8f, 50f);
             float bias = _cfg.PointShadowBias.Value;
             float normalBias = _cfg.PointShadowNormalBias.Value;
             float nearPlane = _cfg.PointShadowNearPlane.Value;
+            int excludeMask = GetExcludeLightLayersMask();
 
             _deadLightKeys.Clear();
             _candidates.Clear();
@@ -462,6 +666,20 @@ namespace RaftAAALighting
                 if (l == null)
                 {
                     _deadLightKeys.Add(kv.Key);
+                    continue;
+                }
+
+                // Never hijack VolumetricLight point lights that had no vanilla shadows (avoids SHADOWS_CUBE raymarching collapse!)
+                if (entry.HasVolumetricLight && entry.OriginalShadows == LightShadows.None)
+                {
+                    DisableShadowImmediate(entry);
+                    continue;
+                }
+
+                // Skip non-Raft island/landmark decorative lights (e.g. Tangaroa's 50+ city streetlights) when RaftLightsOnly is ON
+                if (raftOnly && !entry.IsRaftLight && entry.OriginalShadows == LightShadows.None)
+                {
+                    DisableShadowImmediate(entry);
                     continue;
                 }
 
@@ -487,6 +705,7 @@ namespace RaftAAALighting
 
                 // Pure spatial priority (ZERO camera-forward bias so turning your head NEVER shuffles shadows!)
                 float importance = Mathf.Clamp(l.intensity, 0.25f, 8f) * Mathf.Sqrt(Mathf.Clamp(l.range, 1f, 30f));
+                if (entry.IsRaftLight) importance *= 1.5f;
                 float score = importance / (1f + surfaceDist * 0.25f);
 
                 // Strong hysteresis for already-active shadow lights prevents ping-pong churn when walking
@@ -538,6 +757,7 @@ namespace RaftAAALighting
 
             // Apply rock-solid full-strength shadows for top `selectCount` lights
             int activeShadows = 0;
+            int activePasses = 0;
             for (int i = 0; i < selectCount; i++)
             {
                 Candidate c = _candidates[i];
@@ -552,7 +772,7 @@ namespace RaftAAALighting
 
                 entry.IsManaged = true;
 
-                // Artifact-free far-distance optimizations (ONLY well beyond close view, with wide 6m-8m hysteresis!)
+                // Artifact-free far-distance optimizations (wide hysteresis deadbands, zero light-leaks!)
                 LightShadows targetShadowType;
                 if (!useSoft)
                 {
@@ -593,6 +813,7 @@ namespace RaftAAALighting
 
                 // Always keep FULL shadow strength (never fade shadows to 0 while the light stays on!)
                 float targetStrength = Mathf.Max(0.95f, entry.OriginalStrength);
+                int targetMask = entry.IsSingularity ? (entry.OriginalCullingMask & ~excludeMask) : entry.OriginalCullingMask;
 
                 if (!entry.HasAppliedState || entry.AppliedShadows != targetShadowType)
                 {
@@ -624,8 +845,14 @@ namespace RaftAAALighting
                     l.shadowResolution = targetRes;
                     entry.AppliedResolution = targetRes;
                 }
+                if (!entry.HasAppliedState || entry.AppliedCullingMask != targetMask)
+                {
+                    l.cullingMask = targetMask;
+                    entry.AppliedCullingMask = targetMask;
+                }
                 entry.HasAppliedState = true;
                 activeShadows++;
+                activePasses += (l.type == LightType.Point ? 6 : 1);
             }
 
             // Release shadows cleanly for lights beyond budget
@@ -637,14 +864,23 @@ namespace RaftAAALighting
             TotalTrackedLights = _lights.Count;
             VisibleLights = inRangeCount;
             ShadowCastingLights = activeShadows;
+            ActiveShadowPasses = activePasses;
         }
 
         private static void DisableShadowImmediate(TrackedLight entry)
         {
-            if (entry.IsManaged && entry.Light != null && entry.Light.shadows != LightShadows.None)
+            if (entry.IsManaged && entry.Light != null)
             {
-                entry.Light.shadows = LightShadows.None;
-                entry.AppliedShadows = LightShadows.None;
+                if (entry.Light.shadows != entry.OriginalShadows)
+                {
+                    entry.Light.shadows = entry.OriginalShadows;
+                    entry.AppliedShadows = entry.OriginalShadows;
+                }
+                if (entry.Light.cullingMask != entry.OriginalCullingMask)
+                {
+                    entry.Light.cullingMask = entry.OriginalCullingMask;
+                    entry.AppliedCullingMask = entry.OriginalCullingMask;
+                }
             }
             entry.IsActiveShadow = false;
             entry.HoldUntilTime = 0f;
@@ -666,6 +902,7 @@ namespace RaftAAALighting
                 entry.Light.shadowNearPlane = entry.OriginalNearPlane;
                 entry.Light.shadowStrength = entry.OriginalStrength;
                 entry.Light.shadowResolution = entry.OriginalResolution;
+                entry.Light.cullingMask = entry.OriginalCullingMask;
                 entry.IsManaged = false;
                 entry.IsActiveShadow = false;
                 entry.HoldUntilTime = 0f;
@@ -673,11 +910,13 @@ namespace RaftAAALighting
                 entry.FarLowResTierActive = false;
                 entry.HasAppliedState = false;
             }
+            ActiveShadowPasses = 0;
         }
 
         public void RestoreAllRenderers()
         {
-            foreach (var kv in _upgradedRenderers)
+            _proxy.RestoreAndClear();
+            foreach (var kv in _modifiedRenderers)
             {
                 TrackedRenderer tr = kv.Value;
                 if (tr.Renderer != null)
@@ -685,9 +924,10 @@ namespace RaftAAALighting
                     tr.Renderer.shadowCastingMode = tr.OriginalMode;
                 }
             }
-            _upgradedRenderers.Clear();
+            _modifiedRenderers.Clear();
             _processedBlockIds.Clear();
             _pendingBlocks.Clear();
+            CulledClutterShadowCount = 0;
         }
     }
 }

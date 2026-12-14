@@ -190,6 +190,7 @@ namespace RaftAAALighting
             {
                 EnsureRootAndMaterial(anchor);
             }
+            if (_shadowOnlyMat == null || _rootObj == null) return;
             else if (_rootObj.transform.parent != anchor)
             {
                 _rootObj.transform.SetParent(anchor, false);

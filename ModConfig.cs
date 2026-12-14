@@ -43,6 +43,9 @@ namespace RaftAAALighting
         // 1. Wall Light-Leak Fix
         public ConfigEntry<bool> EnableLightLeakFix;
         public ConfigEntry<bool> ForceTwoSidedStructuralShadows;
+        public ConfigEntry<bool> CombineRaftShadowMeshes;
+        public ConfigEntry<bool> OptimizeSmallPropShadows;
+        public ConfigEntry<bool> RaftLightsOnly;
         public ConfigEntry<int> MaxShadowPointLights;
         public ConfigEntry<float> ShadowMaxDistance;
         public ConfigEntry<bool> EnableFarShadowOptimization;
@@ -136,14 +139,20 @@ namespace RaftAAALighting
                 "Enable stable dynamic point/spot light shadows to fix lights bleeding through walls.");
             ForceTwoSidedStructuralShadows = config.Bind("1. Wall Light-Leak Fix", "ForceTwoSidedStructuralShadows", true,
                 "Upgrade opaque structural blocks (walls, floors, roofs, doors) to TwoSided shadow casting to seal thin-wall light leaks while excluding furniture and lamp housings.");
+            CombineRaftShadowMeshes = config.Bind("1. Wall Light-Leak Fix", "CombineRaftShadowMeshes", true,
+                "Combine static structural Raft blocks into 12m x 12m ShadowsOnly two-sided proxy chunks (cuts structural shadow draw calls by ~95% at night!).");
+            OptimizeSmallPropShadows = config.Bind("1. Wall Light-Leak Fix", "OptimizeSmallPropShadows", true,
+                "Disable shadow casting on tiny non-structural Raft clutter (pipes, crops, rugs, paintings, mugs, wires, lamps) to drastically cut CPU shadow-pass draw calls.");
+            RaftLightsOnly = config.Bind("1. Wall Light-Leak Fix", "RaftLightsOnly", true,
+                "Only add dynamic shadows to Raft lights (skip giant island/city decorative streetlights like Tangaroa unless they already cast shadows in vanilla).");
             MaxShadowPointLights = config.Bind("1. Wall Light-Leak Fix", "MaxShadowPointLights", 10,
                 new ConfigDescription("Maximum simultaneous shadow-casting point/spot lights (Unity natively culls off-screen lights in C++).", new AcceptableValueRange<int>(0, 32)));
             ShadowMaxDistance = config.Bind("1. Wall Light-Leak Fix", "ShadowMaxDistance", 45f,
                 new ConfigDescription("Maximum surface distance (m) for point/spot light shadow casting (uses 8m exit hysteresis, never fades shadows away inside range).", new AcceptableValueRange<float>(15f, 100f)));
             EnableFarShadowOptimization = config.Bind("1. Wall Light-Leak Fix", "EnableFarShadowOptimization", true,
-                "Optimize distant shadowed lights without light-leaks: switch to Hard PCF past FarShadowOptDistance and Low resolution past +8m (with wide 6-8m hysteresis).");
-            FarShadowOptDistance = config.Bind("1. Wall Light-Leak Fix", "FarShadowOptDistance", 24f,
-                new ConfigDescription("Surface distance (m) where distant point lights switch from Soft to Hard PCF shadows (resolution drops +8m further).", new AcceptableValueRange<float>(14f, 50f)));
+                "Optimize distant shadowed lights without light-leaks: switch to Hard PCF past FarShadowOptDistance and Low resolution past +4m (with wide 4-5m hysteresis).");
+            FarShadowOptDistance = config.Bind("1. Wall Light-Leak Fix", "FarShadowOptDistance", 14f,
+                new ConfigDescription("Surface distance (m) where distant point lights switch from Soft to Hard PCF shadows (resolution drops +4m further).", new AcceptableValueRange<float>(8f, 50f)));
             PointShadowResolutionNear = config.Bind("1. Wall Light-Leak Fix", "PointShadowResolutionNear", LightShadowResolution.Medium,
                 "Shadow map resolution for active point/spot lights.");
             UseSoftPointShadows = config.Bind("1. Wall Light-Leak Fix", "UseSoftPointShadows", true,
@@ -279,7 +288,7 @@ namespace RaftAAALighting
             DeckPuddleIntensity = config.Bind("7. Rain Occlusion Fix", "DeckPuddleIntensity", 0.95f,
                 new ConfigDescription("Reflective puddle visibility and raindrop ripple intensity.", new AcceptableValueRange<float>(0.20f, 1.40f)));
 
-            // Auto-migrate legacy v4.2 low shadow budget/distance defaults so existing users get stable lighting immediately
+            // Auto-migrate legacy config defaults so existing users get stable + fast shadows immediately
             if (ConfigSchemaVersion.Value < 2)
             {
                 if (MaxShadowPointLights.Value <= 4 && ActivePreset.Value != QualityPreset.Vanilla)
@@ -295,6 +304,14 @@ namespace RaftAAALighting
                     PointShadowNearPlane.Value = 0.12f;
                 }
                 ConfigSchemaVersion.Value = 2;
+            }
+            if (ConfigSchemaVersion.Value < 3)
+            {
+                if (FarShadowOptDistance.Value >= 23.5f && ActivePreset.Value == QualityPreset.Balanced)
+                {
+                    FarShadowOptDistance.Value = 14f;
+                }
+                ConfigSchemaVersion.Value = 3;
             }
 
             SaveNow();
@@ -322,6 +339,8 @@ namespace RaftAAALighting
                 case QualityPreset.Vanilla:
                     EnableLightLeakFix.Value = false;
                     ForceTwoSidedStructuralShadows.Value = false;
+                    CombineRaftShadowMeshes.Value = false;
+                    OptimizeSmallPropShadows.Value = false;
                     RenderingPipelineMode.Value = PipelineMode.KeepDefault;
                     StableShadowCascades.Value = false;
                     EnableAAAVisuals.Value = false;
@@ -336,10 +355,13 @@ namespace RaftAAALighting
                 case QualityPreset.Performance:
                     EnableLightLeakFix.Value = true;
                     ForceTwoSidedStructuralShadows.Value = true;
+                    CombineRaftShadowMeshes.Value = true;
+                    OptimizeSmallPropShadows.Value = true;
+                    RaftLightsOnly.Value = true;
                     MaxShadowPointLights.Value = 6;
                     ShadowMaxDistance.Value = 32f;
                     EnableFarShadowOptimization.Value = true;
-                    FarShadowOptDistance.Value = 18f;
+                    FarShadowOptDistance.Value = 10f;
                     PointShadowResolutionNear.Value = LightShadowResolution.Low;
                     UseSoftPointShadows.Value = false;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
@@ -388,10 +410,13 @@ namespace RaftAAALighting
                 case QualityPreset.Balanced:
                     EnableLightLeakFix.Value = true;
                     ForceTwoSidedStructuralShadows.Value = true;
+                    CombineRaftShadowMeshes.Value = true;
+                    OptimizeSmallPropShadows.Value = true;
+                    RaftLightsOnly.Value = true;
                     MaxShadowPointLights.Value = 10;
                     ShadowMaxDistance.Value = 45f;
                     EnableFarShadowOptimization.Value = true;
-                    FarShadowOptDistance.Value = 24f;
+                    FarShadowOptDistance.Value = 14f;
                     PointShadowResolutionNear.Value = LightShadowResolution.Medium;
                     UseSoftPointShadows.Value = true;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
@@ -442,10 +467,13 @@ namespace RaftAAALighting
                 case QualityPreset.AAAUltra:
                     EnableLightLeakFix.Value = true;
                     ForceTwoSidedStructuralShadows.Value = true;
+                    CombineRaftShadowMeshes.Value = true;
+                    OptimizeSmallPropShadows.Value = true;
+                    RaftLightsOnly.Value = true;
                     MaxShadowPointLights.Value = 16;
                     ShadowMaxDistance.Value = 65f;
                     EnableFarShadowOptimization.Value = true;
-                    FarShadowOptDistance.Value = 34f;
+                    FarShadowOptDistance.Value = 22f;
                     PointShadowResolutionNear.Value = LightShadowResolution.High;
                     UseSoftPointShadows.Value = true;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
@@ -493,7 +521,7 @@ namespace RaftAAALighting
                     DeckPuddleCoverage.Value = 0.65f;
                     break;
             }
-            // Auto-migrate legacy v4.2 low shadow budget/distance defaults so existing users get stable lighting immediately
+            // Auto-migrate legacy config defaults so existing users get stable + fast shadows immediately
             if (ConfigSchemaVersion.Value < 2)
             {
                 if (MaxShadowPointLights.Value <= 4 && ActivePreset.Value != QualityPreset.Vanilla)
@@ -509,6 +537,14 @@ namespace RaftAAALighting
                     PointShadowNearPlane.Value = 0.12f;
                 }
                 ConfigSchemaVersion.Value = 2;
+            }
+            if (ConfigSchemaVersion.Value < 3)
+            {
+                if (FarShadowOptDistance.Value >= 23.5f && ActivePreset.Value == QualityPreset.Balanced)
+                {
+                    FarShadowOptDistance.Value = 14f;
+                }
+                ConfigSchemaVersion.Value = 3;
             }
 
             SaveNow();

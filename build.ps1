@@ -15,6 +15,7 @@ $refs = @(
     (Join-Path $managed 'System.Core.dll'),
     (Join-Path $managed 'UnityEngine.dll'),
     (Join-Path $managed 'UnityEngine.CoreModule.dll'),
+    (Join-Path $managed 'UnityEngine.AnimationModule.dll'),
     (Join-Path $managed 'UnityEngine.PhysicsModule.dll'),
     (Join-Path $managed 'UnityEngine.ParticleSystemModule.dll'),
     (Join-Path $managed 'UnityEngine.IMGUIModule.dll'),

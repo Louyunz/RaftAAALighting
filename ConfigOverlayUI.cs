@@ -128,7 +128,7 @@ namespace RaftAAALighting
             string saveHint = _pendingSave
                 ? " [保存中...]"
                 : (Time.unscaledTime < _savedBannerUntil ? " [已自动保存]" : "");
-            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v4.3" + saveHint + "  [F10 关闭]");
+            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v4.4" + saveHint + "  [F10 关闭]");
             GUI.backgroundColor = prevBg;
         }
 
@@ -166,14 +166,14 @@ namespace RaftAAALighting
             // Telemetry bar
             GUILayout.Box(
                 string.Format(
-                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}\n阴影光源: {4}/{5}  |  双面墙: {6}  |  材质: {7} (湿润室外:{8})\n潮湿度: {9:F0}%  |  夜间: {10:F0}%  |  遮雨剔除: {11}  |  积水:{12} 涟漪:{13}",
+                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}\n阴影光源: {4}/{5} ({6}Pass)  |  合并代理: {7}块({8}区块)  |  杂物减负: {9}\n材质: {10} (湿润:{11})  |  潮湿: {12:F0}%  |  夜间: {13:F0}%  |  积水:{14} 涟漪:{15}",
                     fps, ms, _pipeline.ActiveRenderingPathName,
                     _weather != null ? _weather.ActiveWeatherName : "?",
-                    _shadows.ShadowCastingLights, _cfg.MaxShadowPointLights.Value,
-                    _shadows.UpgradedRendererCount, _materials.RefinedMaterialCount, _materials.WetOutdoorRendererCount,
+                    _shadows.ShadowCastingLights, _cfg.MaxShadowPointLights.Value, _shadows.ActiveShadowPasses,
+                    _shadows.ProxyBakedCount, _shadows.ProxyChunkCount, _shadows.CulledClutterShadowCount,
+                    _materials.RefinedMaterialCount, _materials.WetOutdoorRendererCount,
                     _weather != null ? _weather.Wetness * 100f : 0f,
                     _weather != null ? _weather.NightFactor * 100f : 0f,
-                    _rainOcclusion != null ? _rainOcclusion.LastFrameCulledParticles : 0,
                     _puddles != null ? _puddles.ActivePuddleCount : 0,
                     _puddles != null ? _puddles.ActiveRippleCount : 0),
                 _telemetryStyle);
@@ -197,12 +197,15 @@ namespace RaftAAALighting
 
             shadowChanged |= DrawToggle("启用动态点光源阴影 (修复穿墙)", _cfg.EnableLightLeakFix);
             shadowChanged |= DrawToggle("建筑双面阴影投射 (仅结构墙体/地板)", _cfg.ForceTwoSidedStructuralShadows);
+            shadowChanged |= DrawToggle("合并木筏结构阴影网格 (大幅降CPU开销)", _cfg.CombineRaftShadowMeshes);
+            shadowChanged |= DrawToggle("小型杂物/管道/作物/灯具免投阴影 (提帧)", _cfg.OptimizeSmallPropShadows);
+            shadowChanged |= DrawToggle("仅木筏光源启用阴影 (跳过岛屿装饰路灯)", _cfg.RaftLightsOnly);
             shadowChanged |= DrawToggle("柔和点光源阴影 (Soft Shadows)", _cfg.UseSoftPointShadows);
             shadowChanged |= DrawToggle("远距离阴影无闪烁优化 (远光转硬影/降分辨率)", _cfg.EnableFarShadowOptimization);
             shadowChanged |= DrawToggle("防止合并光源嵌入墙体", _cfg.PreventSingularityWallClip);
             shadowChanged |= DrawIntSlider("最大同时阴影光源数 (原生视锥剔除)", _cfg.MaxShadowPointLights, 0, 32);
             shadowChanged |= DrawFloatSlider("阴影最大有效距离 (m, 无淡出漏光)", _cfg.ShadowMaxDistance, 15f, 100f);
-            shadowChanged |= DrawFloatSlider("远距离优化起始距离 (m)", _cfg.FarShadowOptDistance, 14f, 50f);
+            shadowChanged |= DrawFloatSlider("远距离优化起始距离 (m)", _cfg.FarShadowOptDistance, 8f, 50f);
             shadowChanged |= DrawFloatSlider("阴影深度偏移 (Bias)", _cfg.PointShadowBias, 0.003f, 0.06f);
             shadowChanged |= DrawFloatSlider("阴影法线偏移 (Normal Bias)", _cfg.PointShadowNormalBias, 0.0f, 0.35f);
             shadowChanged |= DrawFloatSlider("阴影近裁剪面 (防灯笼自遮挡)", _cfg.PointShadowNearPlane, 0.06f, 0.30f);
