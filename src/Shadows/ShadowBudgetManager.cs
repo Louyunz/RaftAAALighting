@@ -215,6 +215,78 @@ namespace RaftAAALighting
             if (_cachedShadows != null) _cachedShadows.InvalidateAll();
         }
 
+        /// <summary>
+        /// Exports up to `maxCount` nearest active Raft point lights (including 0-pass cached lights)
+        /// into pre-allocated arrays for Froxel 3D volumetric fog point-light scattering (zero GC alloc).
+        /// </summary>
+        public int FillNearestActivePointLights(Vector3 camPos, Vector4[] posRangeOut, Vector4[] colorOut, int maxCount)
+        {
+            if (posRangeOut == null || colorOut == null || maxCount <= 0) return 0;
+            int cap = Mathf.Min(maxCount, Mathf.Min(posRangeOut.Length, colorOut.Length));
+            int count = 0;
+
+            // Insertion-select nearest active point lights within 48m (cap <= 16 -> negligible cost)
+            float[] bestDistSq = _froxelDistScratch;
+            if (bestDistSq == null || bestDistSq.Length < cap)
+            {
+                bestDistSq = new float[cap];
+                _froxelDistScratch = bestDistSq;
+            }
+
+            const float maxDistSq = 48f * 48f;
+            foreach (var kv in _lights)
+            {
+                TrackedLight entry = kv.Value;
+                if (entry == null || entry.Light == null) continue;
+                Light l = entry.Light;
+                if (l.type != LightType.Point) continue;
+
+                bool active = entry.IsCachedHandedOff ? entry.GameWantsEnabled : (l.enabled && l.gameObject.activeInHierarchy);
+                if (!active || l.intensity <= 0.02f || l.range <= 0.5f) continue;
+
+                Vector3 lpos = l.transform.position;
+                float dSq = (lpos - camPos).sqrMagnitude;
+                if (dSq > maxDistSq) continue;
+
+                // Match Raft's gamma->linear light intensity conversion
+                Color linCol = (l.color * l.intensity).linear;
+                Vector4 pr = new Vector4(lpos.x, lpos.y, lpos.z, l.range);
+                Vector4 lc = new Vector4(linCol.r, linCol.g, linCol.b, 1f / Mathf.Max(l.range, 0.1f));
+
+                if (count < cap)
+                {
+                    int idx = count++;
+                    while (idx > 0 && dSq < bestDistSq[idx - 1])
+                    {
+                        bestDistSq[idx] = bestDistSq[idx - 1];
+                        posRangeOut[idx] = posRangeOut[idx - 1];
+                        colorOut[idx] = colorOut[idx - 1];
+                        idx--;
+                    }
+                    bestDistSq[idx] = dSq;
+                    posRangeOut[idx] = pr;
+                    colorOut[idx] = lc;
+                }
+                else if (dSq < bestDistSq[cap - 1])
+                {
+                    int idx = cap - 1;
+                    while (idx > 0 && dSq < bestDistSq[idx - 1])
+                    {
+                        bestDistSq[idx] = bestDistSq[idx - 1];
+                        posRangeOut[idx] = posRangeOut[idx - 1];
+                        colorOut[idx] = colorOut[idx - 1];
+                        idx--;
+                    }
+                    bestDistSq[idx] = dSq;
+                    posRangeOut[idx] = pr;
+                    colorOut[idx] = lc;
+                }
+            }
+
+            return count;
+        }
+        private float[] _froxelDistScratch;
+
         public bool ShouldSuppressNativeLightEnable(Light light)
         {
             if (light == null) return false;

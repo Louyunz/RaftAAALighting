@@ -21,6 +21,7 @@ Read this file first to locate the exact module without scanning the entire repo
 - **`src/Visuals/`**
   - `PipelineAndVisualsManager.cs`: Deferred/HDR enforcement, stable 4-cascade sun shadows, legacy PostProcessing v1 coordination (disables legacy SSAO/Bloom/ColorGrading/Vignette/Dither when ModernPost is active), TAA/FXAA, SSR, volumetric quarter-res.
   - `ModernPostProcessManager.cs`: Compute Shader XeGTAO (`BeforeImageEffectsOpaque`) + 32-bit `RGB111110Float` Dual-Kawase HDR Bloom + Single-Pass AgX/BSL/RCAS Uber-Post (`BeforeImageEffects`).
+  - `AtmosphereAndVolumetricsManager.cs`: Screen-Space Contact Shadows (`BeforeImageEffectsOpaque`), 160×90×64 Compute 3D Froxel Volumetric Fog with temporal reprojection & local lantern halos (`AfterForwardAlpha`), and time-sliced 64×64 Dynamic Sky IBL Cubemap.
   - `VolumetricCloudManager.cs`: 3D Perlin-Worley raymarched clouds with 4×4 Bayer checkerboard temporal reprojection (1/16 raymarch pixels/frame) & ocean cloud shadows.
   - `MaterialRefinementManager.cs`: Lifecycle, `Tick`, pending renderer discovery & restore.
   - `MaterialRefinementManager.Wetness.cs`: Per-renderer outdoor rain wetness `MaterialPropertyBlock` updates using `RainOcclusionManager` sky exposure.
@@ -38,6 +39,8 @@ Read this file first to locate the exact module without scanning the entire repo
   - `Shaders/VolumetricClouds.shader`: 3D raymarched volumetric clouds, 4×4 checkerboard temporal reprojection (`Pass 3`), and ocean cloud shadows (`Pass 2`).
   - `Shaders/XeGTAO.compute`: Half-res Compute Shader Ground Truth Ambient Occlusion + depth-aware bilateral denoise.
   - `Shaders/ModernPostProcess.shader`: Multi-bounce XeGTAO apply, Dual-Kawase Bloom (Karis prefilter + 5-tap down + 9-tap tent up), and single-pass AgX/RCAS Uber-Post.
+  - `Shaders/FroxelVolumetricFog.compute`: 160×90×64 3D Froxel media/lighting injection (sun HG scattering + up to 16 local point lights + 3D temporal reprojection) & Beer-Lambert Z-accumulation.
+  - `Shaders/AtmosphereAndShadows.shader`: 12-step jittered Screen-Space Contact Shadows (`Pass 0`) and trilinear 3D Froxel Volumetric Fog composite (`Pass 1`).
   - `Editor/BuildAssetBundle.cs`: Batchmode build + DX11 6-face orientation, tilted-raft, VolumetricClouds, and ModernPostProcess/XeGTAO GPU self-tests (`BuildAssetBundle.BuildAndVerify`).
 
 ## 2. Frame Execution Order (`LateUpdate`)

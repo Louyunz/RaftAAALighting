@@ -29,6 +29,8 @@ public static class BuildAssetBundle
             VerifyVolumetricCloudsEndToEnd();
             Debug.Log("[RaftAAA Builder] Starting DX11 ModernPostProcess (XeGTAO Compute + Dual-Kawase Bloom + AgX) self-test...");
             VerifyModernPostProcessEndToEnd();
+            Debug.Log("[RaftAAA Builder] Starting DX11 AtmosphereAndShadows (ContactShadows + 3D Froxel Volumetric Fog) self-test...");
+            VerifyAtmosphereAndVolumetricsEndToEnd();
 
             string bundleName = "raftaaa_cachedshadows.bundle";
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
@@ -43,7 +45,9 @@ public static class BuildAssetBundle
                 "Assets/Shaders/CachedPointLightDeferred.shader",
                 "Assets/Shaders/VolumetricClouds.shader",
                 "Assets/Shaders/XeGTAO.compute",
-                "Assets/Shaders/ModernPostProcess.shader"
+                "Assets/Shaders/ModernPostProcess.shader",
+                "Assets/Shaders/FroxelVolumetricFog.compute",
+                "Assets/Shaders/AtmosphereAndShadows.shader"
             };
 
             AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(
@@ -666,6 +670,148 @@ public static class BuildAssetBundle
         UnityEngine.Object.DestroyImmediate(floor);
 
         if (!pass) throw new Exception("ModernPostProcess DX11 self-test failed!");
+    }
+
+    private static void VerifyAtmosphereAndVolumetricsEndToEnd()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+        {
+            Debug.Log("[RaftAAA Builder] Null graphics device (-nographics); skipping Atmosphere/Froxel GPU test.");
+            return;
+        }
+
+        ComputeShader froxelCS = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/FroxelVolumetricFog.compute");
+        Shader atmoShader = Shader.Find("RaftAAA/AtmosphereAndShadows");
+        if (froxelCS == null) throw new Exception("FroxelVolumetricFog.compute could not be loaded!");
+        if (atmoShader == null || !atmoShader.isSupported) throw new Exception("AtmosphereAndShadows shader missing or unsupported!");
+
+        int kInject = froxelCS.FindKernel("CS_Froxel_Inject");
+        int kAccum = froxelCS.FindKernel("CS_Froxel_Accumulate");
+        if (kInject < 0 || kAccum < 0) throw new Exception("Froxel kernels missing!");
+
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.transform.position = new Vector3(0f, -0.5f, 8f);
+        floor.transform.localScale = new Vector3(12f, 1f, 12f);
+
+        GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        post.transform.position = new Vector3(0f, 0.5f, 5f);
+        post.transform.localScale = new Vector3(0.3f, 1.5f, 0.3f);
+
+        GameObject camObj = new GameObject("FroxelVerifyCam");
+        Camera cam = camObj.AddComponent<Camera>();
+        cam.transform.position = new Vector3(0f, 1.6f, 0f);
+        cam.transform.LookAt(new Vector3(0f, 0.8f, 8f));
+        cam.renderingPath = RenderingPath.DeferredShading;
+        cam.allowHDR = true;
+        cam.allowMSAA = false;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.15f, 0.25f, 0.45f, 1f);
+        cam.nearClipPlane = 0.2f;
+        cam.farClipPlane = 200f;
+
+        const int W = 256, H = 256;
+        const int FW = 32, FH = 18, FD = 16;
+
+        RenderTexture outRT = new RenderTexture(W, H, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        outRT.Create();
+        cam.targetTexture = outRT;
+
+        RenderTexture volScatter = new RenderTexture(FW, FH, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        volScatter.dimension = TextureDimension.Tex3D;
+        volScatter.volumeDepth = FD;
+        volScatter.enableRandomWrite = true;
+        volScatter.Create();
+
+        RenderTexture volAccum = new RenderTexture(FW, FH, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        volAccum.dimension = TextureDimension.Tex3D;
+        volAccum.volumeDepth = FD;
+        volAccum.enableRandomWrite = true;
+        volAccum.Create();
+
+        Material mat = new Material(atmoShader);
+        Vector3 sunWorld = new Vector3(0.3f, 0.5f, 0.8f).normalized;
+        Vector3 sunView = cam.worldToCameraMatrix.MultiplyVector(sunWorld).normalized;
+        float tanY = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * 0.5f);
+        float tanX = tanY * cam.aspect;
+        float ndcYSign = SystemInfo.graphicsUVStartsAtTop ? -1f : 1f;
+
+        mat.SetVector("_ContactSunDirWorld", new Vector4(sunWorld.x, sunWorld.y, sunWorld.z, 0.7f));
+        mat.SetVector("_ContactSunDirView", new Vector4(sunView.x, sunView.y, sunView.z, 0.6f));
+        mat.SetVector("_ContactShadowParams", new Vector4(25f, 0.15f, 1f, 1f));
+        mat.SetVector("_ContactProjInfo", new Vector4(tanX, tanY, cam.nearClipPlane, cam.farClipPlane));
+        mat.SetMatrix("_ContactViewToProj", cam.projectionMatrix);
+        mat.SetVector("_FroxelApplyDepthParams", new Vector4(0.4f, 120f, 2f, 1f));
+        mat.SetVector("_FroxelApplyFlags", new Vector4(cam.transform.position.y, 0.35f, ndcYSign, 1f));
+
+        Vector3 fwd = cam.transform.forward;
+        Vector3 bl = cam.ViewportPointToRay(new Vector3(0, 0, 0)).direction; bl /= Mathf.Max(Vector3.Dot(bl, fwd), 0.1f);
+        Vector3 br = cam.ViewportPointToRay(new Vector3(1, 0, 0)).direction; br /= Mathf.Max(Vector3.Dot(br, fwd), 0.1f);
+        Vector3 tl = cam.ViewportPointToRay(new Vector3(0, 1, 0)).direction; tl /= Mathf.Max(Vector3.Dot(tl, fwd), 0.1f);
+        Vector3 tr = cam.ViewportPointToRay(new Vector3(1, 1, 0)).direction; tr /= Mathf.Max(Vector3.Dot(tr, fwd), 0.1f);
+
+        froxelCS.SetVector("_FroxelGridSize", new Vector4(FW, FH, FD, 1f));
+        froxelCS.SetVector("_FroxelDepthParams", new Vector4(0.4f, 120f, 2f, 0f));
+        froxelCS.SetVector("_FroxelFrustumBL", bl);
+        froxelCS.SetVector("_FroxelFrustumBR", br);
+        froxelCS.SetVector("_FroxelFrustumTL", tl);
+        froxelCS.SetVector("_FroxelFrustumTR", tr);
+        froxelCS.SetVector("_FroxelCamPos", new Vector4(0f, 1.6f, 0f, 1f));
+        froxelCS.SetMatrix("_FroxelPrevViewProj", Matrix4x4.identity);
+        froxelCS.SetVector("_FroxelFogParams", new Vector4(0.01f, 0.05f, 0f, 0.65f));
+        froxelCS.SetVector("_FroxelSunDir", new Vector4(sunWorld.x, sunWorld.y, sunWorld.z, 1f));
+        froxelCS.SetVector("_FroxelSunColor", new Vector4(1.2f, 1.0f, 0.8f, 1.0f));
+        froxelCS.SetVector("_FroxelAmbientColor", new Vector4(0.2f, 0.3f, 0.45f, 0f));
+        froxelCS.SetVector("_FroxelLightMeta", new Vector4(1f, 1.2f, ndcYSign, 0f));
+        froxelCS.SetVectorArray("_FroxelPointLightPosRange", new Vector4[] { new Vector4(0f, 1.5f, 5f, 10f) });
+        froxelCS.SetVectorArray("_FroxelPointLightColor", new Vector4[] { new Vector4(2.5f, 1.4f, 0.6f, 0.1f) });
+
+        CommandBuffer contactCmd = new CommandBuffer();
+        contactCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, mat, 0);
+
+        CommandBuffer froxelCmd = new CommandBuffer();
+        froxelCmd.SetComputeTextureParam(froxelCS, kInject, "_PrevScatteringVolume", volScatter);
+        froxelCmd.SetComputeTextureParam(froxelCS, kInject, "_OutScatteringVolume", volScatter);
+        froxelCmd.DispatchCompute(froxelCS, kInject, (FW + 3) / 4, (FH + 3) / 4, (FD + 3) / 4);
+        froxelCmd.SetComputeTextureParam(froxelCS, kAccum, "_CurrScatteringVolume", volScatter);
+        froxelCmd.SetComputeTextureParam(froxelCS, kAccum, "_OutAccumulatedVolume", volAccum);
+        froxelCmd.DispatchCompute(froxelCS, kAccum, (FW + 7) / 8, (FH + 7) / 8, 1);
+        froxelCmd.SetGlobalTexture("_FroxelVolumeTex", volAccum);
+        froxelCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, mat, 1);
+
+        cam.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, contactCmd);
+        cam.AddCommandBuffer(CameraEvent.AfterForwardAlpha, froxelCmd);
+        cam.Render();
+
+        RenderTexture prev = RenderTexture.active;
+        RenderTexture.active = outRT;
+        Texture2D readTex = new Texture2D(W, H, TextureFormat.RGBAHalf, false, true);
+        readTex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+        readTex.Apply();
+        Color centerPx = readTex.GetPixel(W / 2, H / 2);
+        Color skyPx = readTex.GetPixel(W / 2, H - 8);
+        RenderTexture.active = prev;
+
+        bool pass = !float.IsNaN(centerPx.r) && !float.IsNaN(skyPx.r)
+            && !float.IsInfinity(centerPx.r) && skyPx.b > 0.10f;
+
+        Debug.Log(string.Format(
+            "[RaftAAA Builder] AtmosphereAndShadows DX11 test: center={0}, sky={1} -> {2}",
+            centerPx, skyPx, pass ? "PASS" : "FAIL"));
+
+        cam.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, contactCmd);
+        cam.RemoveCommandBuffer(CameraEvent.AfterForwardAlpha, froxelCmd);
+        contactCmd.Dispose();
+        froxelCmd.Dispose();
+        UnityEngine.Object.DestroyImmediate(readTex);
+        UnityEngine.Object.DestroyImmediate(mat);
+        volScatter.Release(); UnityEngine.Object.DestroyImmediate(volScatter);
+        volAccum.Release(); UnityEngine.Object.DestroyImmediate(volAccum);
+        outRT.Release(); UnityEngine.Object.DestroyImmediate(outRT);
+        UnityEngine.Object.DestroyImmediate(camObj);
+        UnityEngine.Object.DestroyImmediate(post);
+        UnityEngine.Object.DestroyImmediate(floor);
+
+        if (!pass) throw new Exception("AtmosphereAndShadows DX11 self-test failed!");
     }
 
     private static Mesh BuildOutwardUnitSphere(int lonSegments, int latSegments)

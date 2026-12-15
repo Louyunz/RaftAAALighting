@@ -145,6 +145,12 @@ namespace RaftAAALighting
         public ConfigEntry<float> CloudWindSpeed;
         public ConfigEntry<bool> EnableCloudShadows;
         public ConfigEntry<float> CloudShadowStrength;
+        public ConfigEntry<bool> EnableContactShadows;
+        public ConfigEntry<float> ContactShadowStrength;
+        public ConfigEntry<bool> EnableFroxelVolumetricFog;
+        public ConfigEntry<float> FroxelFogDensity;
+        public ConfigEntry<float> FroxelPointLightHalo;
+        public ConfigEntry<bool> EnableDynamicSkyIBL;
 
         public ModConfig(ConfigFile config)
         {
@@ -351,6 +357,18 @@ namespace RaftAAALighting
                 "Project real-time drifting volumetric cloud shadows onto the sunlit ocean surface and islands.");
             CloudShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "CloudShadowStrength", 0.78f,
                 new ConfigDescription("Intensity of volumetric cloud shadows on the ocean and terrain.", new AcceptableValueRange<float>(0.0f, 1.0f)));
+            EnableContactShadows = config.Bind("8. Volumetric Clouds & Sun", "EnableContactShadows", true,
+                "Enable Screen-Space Contact Shadows to eliminate shadow-bias gaps on railings, grass, planks, and small props.");
+            ContactShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "ContactShadowStrength", 0.65f,
+                new ConfigDescription("Screen-space contact shadow darkening intensity.", new AcceptableValueRange<float>(0.0f, 1.0f)));
+            EnableFroxelVolumetricFog = config.Bind("8. Volumetric Clouds & Sun", "EnableFroxelVolumetricFog", true,
+                "Enable modern 3D Froxel Volumetric Fog (160x90x64 Compute Shader + temporal reprojection) with sun God-ray haze & local lantern halos.");
+            FroxelFogDensity = config.Bind("8. Volumetric Clouds & Sun", "FroxelFogDensity", 1.0f,
+                new ConfigDescription("Global density multiplier for 3D Froxel atmospheric fog & sea mist.", new AcceptableValueRange<float>(0.1f, 2.5f)));
+            FroxelPointLightHalo = config.Bind("8. Volumetric Clouds & Sun", "FroxelPointLightHalo", 1.0f,
+                new ConfigDescription("Volumetric light halo strength around Raft lanterns & torches in 3D Froxel fog.", new AcceptableValueRange<float>(0.0f, 2.5f)));
+            EnableDynamicSkyIBL = config.Bind("8. Volumetric Clouds & Sun", "EnableDynamicSkyIBL", true,
+                "Time-sliced 64x64 real-time Sky IBL Cubemap (1 face/0.16s) so wet decks, metal & glass reflect live sky & sunset colors.");
 
             MigrateLegacyConfig();
             SaveNow();

@@ -25,6 +25,7 @@ namespace RaftAAALighting
         internal ShadowBudgetManager Shadows { get; private set; }
         internal PipelineAndVisualsManager Pipeline { get; private set; }
         internal ModernPostProcessManager ModernPost { get; private set; }
+        internal AtmosphereAndVolumetricsManager Atmosphere { get; private set; }
         internal VolumetricCloudManager VolumetricClouds { get; private set; }
         internal MaterialRefinementManager Materials { get; private set; }
         internal WaterEnhancementManager Water { get; private set; }
@@ -44,6 +45,7 @@ namespace RaftAAALighting
             Shadows = new ShadowBudgetManager(ModCfg);
             Pipeline = new PipelineAndVisualsManager(ModCfg, Weather);
             ModernPost = new ModernPostProcessManager(ModCfg, Weather);
+            Atmosphere = new AtmosphereAndVolumetricsManager(ModCfg, Weather, Shadows);
             VolumetricClouds = new VolumetricCloudManager(ModCfg, Weather);
             Materials = new MaterialRefinementManager(ModCfg, Weather, RainOcclusion);
             Water = new WaterEnhancementManager(ModCfg, Weather);
@@ -84,6 +86,10 @@ namespace RaftAAALighting
                 {
                     VolumetricClouds.Dispose();
                 }
+                if (Atmosphere != null)
+                {
+                    Atmosphere.Dispose();
+                }
                 if (ModernPost != null)
                 {
                     ModernPost.Dispose();
@@ -109,6 +115,7 @@ namespace RaftAAALighting
             Shadows.OnSceneLoaded();
             Pipeline.OnSceneLoaded();
             ModernPost.OnSceneLoaded();
+            Atmosphere.OnSceneLoaded();
             VolumetricClouds.OnSceneLoaded();
             Materials.OnSceneLoaded();
             Water.OnSceneLoaded();
@@ -128,6 +135,7 @@ namespace RaftAAALighting
             RainOcclusion.Tick(cam);
             Shadows.Tick(cam);
             ModernPost.Tick(cam);
+            Atmosphere.Tick(cam);
             Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights, ModernPost.IsModernAOActive, ModernPost.IsModernUberPostActive);
             VolumetricClouds.Tick(cam);
             Materials.Tick(cam);

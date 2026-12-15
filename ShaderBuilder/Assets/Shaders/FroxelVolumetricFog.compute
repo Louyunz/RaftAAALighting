@@ -1,0 +1,211 @@
+// RaftAAALighting — Modern 3D Froxel Volumetric Fog & Point-Light Scattering Compute Shader
+// Builds a 160x90x64 exponentially-distributed view-frustum 3D volume with:
+//   - Sea-level height fog + weather-driven rain/fog/storm extinction
+//   - Dual-lobe Henyey-Greenstein directional sun/moon in-scattering (God-ray aerial perspective)
+//   - Up to 16 local Raft point lights (lanterns/torches) volumetric light halos
+//   - 3D Temporal Reprojection (eliminates depth-slice banding & jitter)
+//   - Frostbite-style analytical Beer-Lambert ray-marching accumulation along Z
+
+#pragma kernel CS_Froxel_Inject
+#pragma kernel CS_Froxel_Accumulate
+
+Texture3D<float4> _PrevScatteringVolume;
+Texture3D<float4> _CurrScatteringVolume;
+RWTexture3D<float4> _OutScatteringVolume;
+RWTexture3D<float4> _OutAccumulatedVolume;
+
+SamplerState sampler_LinearClamp;
+
+// Froxel grid dims: x = 160, y = 90, z = 64, w = frameIndex
+float4 _FroxelGridSize;
+// Depth distribution: x = nearDist (m), y = maxDist (m), z = expPower, w = historyValid (0/1)
+float4 _FroxelDepthParams;
+
+// Camera frustum unit-Z corner rays (world space, length = 1 along cam forward)
+float4 _FroxelFrustumBL;
+float4 _FroxelFrustumBR;
+float4 _FroxelFrustumTL;
+float4 _FroxelFrustumTR;
+float4 _FroxelCamPos; // xyz = world cam pos, w = timeSec
+float4x4 _FroxelPrevViewProj;
+
+// Atmosphere & weather uniforms (linear HDR)
+// x = baseDensity, y = heightFalloff, z = heightBaseY, w = anisotropyG
+float4 _FroxelFogParams;
+// xyz = dir TO sun/moon, w = sunVisibility (0..1)
+float4 _FroxelSunDir;
+// rgb = linear sun/moon scattering color, w = sunScatterStrength
+float4 _FroxelSunColor;
+// rgb = linear ambient fog color, w = nightFactor (0..1)
+float4 _FroxelAmbientColor;
+// x = pointLightCount (0..16), y = pointLightScatterMul, z = ndcYSign (-1 DX11, +1 GL), w = stormFactor
+float4 _FroxelLightMeta;
+
+// Up to 16 nearest active Raft point lights (lanterns / campfires / torches)
+float4 _FroxelPointLightPosRange[16]; // xyz = worldPos, w = range
+float4 _FroxelPointLightColor[16];    // rgb = linear color * intensity, w = invRange
+
+static const float PI = 3.14159265359;
+
+float SliceToLinearDepth(float sliceNorm)
+{
+    float nearD = _FroxelDepthParams.x;
+    float farD  = _FroxelDepthParams.y;
+    float p     = _FroxelDepthParams.z;
+    return nearD + (farD - nearD) * pow(saturate(sliceNorm), p);
+}
+
+float LinearDepthToSlice(float linearDepth)
+{
+    float nearD = _FroxelDepthParams.x;
+    float farD  = _FroxelDepthParams.y;
+    float p     = _FroxelDepthParams.z;
+    float t = saturate((linearDepth - nearD) / max(farD - nearD, 1e-4));
+    return pow(t, 1.0 / max(p, 1e-4));
+}
+
+float3 GetWorldRayUnitZ(float2 uv)
+{
+    // uv.y = 0 is bottom in frustum BL/TL convention; map compute id.y according to platform UV origin
+    float uvY = (_FroxelLightMeta.z < 0.0) ? (1.0 - uv.y) : uv.y;
+    float3 bot = lerp(_FroxelFrustumBL.xyz, _FroxelFrustumBR.xyz, uv.x);
+    float3 top = lerp(_FroxelFrustumTL.xyz, _FroxelFrustumTR.xyz, uv.x);
+    return lerp(bot, top, uvY);
+}
+
+float Hash31(float3 p)
+{
+    p = frac(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+
+float HGPhase(float cosTheta, float g)
+{
+    float g2 = g * g;
+    return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cosTheta, 0.005), 1.5));
+}
+
+[numthreads(4, 4, 4)]
+void CS_Froxel_Inject(uint3 id : SV_DispatchThreadID)
+{
+    uint gx = (uint)_FroxelGridSize.x;
+    uint gy = (uint)_FroxelGridSize.y;
+    uint gz = (uint)_FroxelGridSize.z;
+    if (id.x >= gx || id.y >= gy || id.z >= gz) return;
+
+    float2 uv = (float2(id.xy) + 0.5) / float2(gx, gy);
+
+    // Spatio-temporal depth jitter within the slice (eliminates slice stepping when temporally accumulated)
+    float jitter = Hash31(float3(id.xy, id.z + _FroxelGridSize.w * 17.0)) - 0.5;
+    float sliceNorm = (float(id.z) + 0.5 + jitter * 0.75) / float(gz);
+    float linZ = SliceToLinearDepth(sliceNorm);
+
+    float3 rayUnitZ = GetWorldRayUnitZ(uv);
+    float3 worldPos = _FroxelCamPos.xyz + rayUnitZ * linZ;
+    float3 viewDir = normalize(rayUnitZ);
+
+    // 1. Height-dependent sea mist & atmospheric fog extinction
+    float heightAboveBase = max(worldPos.y - _FroxelFogParams.z, 0.0);
+    float heightDensity = exp(-heightAboveBase * _FroxelFogParams.y);
+    // Gentle low-altitude sea-spray mist near ocean surface (y = 0..8m)
+    float seaMist = 1.0 + 0.35 * exp(-max(worldPos.y, 0.0) * 0.22);
+    float density = _FroxelFogParams.x * lerp(0.32, 1.0, heightDensity) * seaMist;
+
+    // 2. Directional sun/moon Henyey-Greenstein scattering + sky ambient scattering
+    float cosTheta = dot(viewDir, normalize(_FroxelSunDir.xyz));
+    float g = _FroxelFogParams.w;
+    float phase = HGPhase(cosTheta, g) * 0.65 + HGPhase(cosTheta, -0.20) * 0.15 + (1.0 / (4.0 * PI)) * 0.20;
+
+    float3 sunScatter = _FroxelSunColor.rgb * (phase * _FroxelSunColor.w * _FroxelSunDir.w);
+    float3 ambScatter = _FroxelAmbientColor.rgb;
+    float3 totalScatter = (sunScatter + ambScatter) * density;
+
+    // 3. Local Raft point lights (lanterns / torches / campfires) volumetric halos!
+    int lightCount = (int)_FroxelLightMeta.x;
+    float plMul = _FroxelLightMeta.y;
+    if (lightCount > 0 && plMul > 0.001)
+    {
+        // Slightly boost local scattering medium density around warm lanterns so night halos feel atmospheric
+        float localDensity = max(density, 0.0045) * plMul;
+        [loop]
+        for (int i = 0; i < 16; i++)
+        {
+            if (i >= lightCount) break;
+            float4 pr = _FroxelPointLightPosRange[i];
+            float4 lc = _FroxelPointLightColor[i];
+
+            float3 toVoxel = worldPos - pr.xyz;
+            float distSq = dot(toVoxel, toVoxel);
+            float range = pr.w;
+            if (distSq < range * range)
+            {
+                float d2 = distSq * (lc.w * lc.w);
+                float atten = 1.0 / (1.0 + 25.0 * d2);
+                float edgeFade = saturate((1.0 - d2) * 3.5);
+                // Smooth core clamp prevents a blinding white dot right on top of the bulb
+                float coreSoft = saturate(distSq * 1.8 + 0.15);
+                totalScatter += lc.rgb * (atten * edgeFade * coreSoft * localDensity * 0.28);
+            }
+        }
+    }
+
+    float4 currentVal = float4(max(totalScatter, 0.0), max(density, 0.0));
+
+    // 4. 3D Temporal Reprojection (smoothly blends 86% history when previous Froxel coordinate is inside frustum)
+    if (_FroxelDepthParams.w > 0.5)
+    {
+        float4 prevClip = mul(_FroxelPrevViewProj, float4(worldPos, 1.0));
+        if (prevClip.w > _FroxelDepthParams.x)
+        {
+            float2 prevUV = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+            // Match DX11 compute texture V convention
+            if (_FroxelLightMeta.z < 0.0) prevUV.y = 1.0 - prevUV.y;
+
+            float prevSlice = LinearDepthToSlice(prevClip.w);
+            if (all(prevUV > 0.005) && all(prevUV < 0.995) && prevSlice > 0.005 && prevSlice < 0.995)
+            {
+                float4 histVal = _PrevScatteringVolume.SampleLevel(sampler_LinearClamp, float3(prevUV, prevSlice), 0);
+                currentVal = lerp(histVal, currentVal, 0.14);
+            }
+        }
+    }
+
+    _OutScatteringVolume[id] = currentVal;
+}
+
+[numthreads(8, 8, 1)]
+void CS_Froxel_Accumulate(uint3 id : SV_DispatchThreadID)
+{
+    uint gx = (uint)_FroxelGridSize.x;
+    uint gy = (uint)_FroxelGridSize.y;
+    uint gz = (uint)_FroxelGridSize.z;
+    if (id.x >= gx || id.y >= gy) return;
+
+    float3 accumScatter = float3(0.0, 0.0, 0.0);
+    float accumTrans = 1.0;
+    float prevDepth = _FroxelDepthParams.x;
+
+    [loop]
+    for (uint z = 0; z < gz; z++)
+    {
+        float sliceEndDepth = SliceToLinearDepth((float(z) + 1.0) / float(gz));
+        float sliceThickness = max(sliceEndDepth - prevDepth, 0.01);
+        prevDepth = sliceEndDepth;
+
+        float4 media = _CurrScatteringVolume[uint3(id.xy, z)];
+        float3 scattering = media.rgb;
+        float extinction = max(media.a, 0.0);
+
+        // Frostbite analytical energy-conserving integration over the slice
+        float sliceTrans = exp(-extinction * sliceThickness);
+        float3 integScatter = (extinction > 1e-5)
+            ? (scattering - scattering * sliceTrans) / extinction
+            : (scattering * sliceThickness);
+
+        accumScatter += accumTrans * integScatter;
+        accumTrans *= sliceTrans;
+
+        _OutAccumulatedVolume[uint3(id.xy, z)] = float4(accumScatter, accumTrans);
+    }
+}
