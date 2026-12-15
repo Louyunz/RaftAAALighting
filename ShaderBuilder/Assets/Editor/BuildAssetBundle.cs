@@ -47,7 +47,8 @@ public static class BuildAssetBundle
                 "Assets/Shaders/XeGTAO.compute",
                 "Assets/Shaders/ModernPostProcess.shader",
                 "Assets/Shaders/FroxelVolumetricFog.compute",
-                "Assets/Shaders/AtmosphereAndShadows.shader"
+                "Assets/Shaders/AtmosphereAndShadows.shader",
+                "Assets/Shaders/ReflectiveDeckPuddles.shader"
             };
 
             AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(

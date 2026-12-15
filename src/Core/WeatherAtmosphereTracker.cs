@@ -172,7 +172,8 @@ namespace RaftAAALighting
             StormOvercastFactor = Mathf.MoveTowards(StormOvercastFactor, _targetOvercast, dt * 0.45f);
             NightFactor = Mathf.MoveTowards(NightFactor, _targetNight, dt * 0.50f);
 
-            float wetSpeed = _targetWetness > Wetness ? 0.11f : 0.065f;
+            // Smooth linear wetness ramp (~22s from bone-dry to fully soaked in rain; ~33s gradual drying after rain stops)
+            float wetSpeed = _targetWetness > Wetness ? 0.045f : 0.030f;
             Wetness = Mathf.MoveTowards(Wetness, _targetWetness, dt * wetSpeed);
 
             // Smooth volumetric cloud weather transitions (matches Raft's organic sky transition feel)

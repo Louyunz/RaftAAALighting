@@ -81,14 +81,13 @@ namespace RaftAAALighting
                     workDone++;
                 }
 
-                // Quantize target wetness into 6 smooth steps (0.0, 0.2, 0.4, 0.6, 0.8, 1.0) so decks transition
-                // visibly across both space (roof eaves/doorways) and time (soaking & drying) without per-frame MPB churn!
+                // Continuous linear wetness transition (zero coarse 5-step popping!)
                 float rawTarget = wetStrength * entry.SkyExposure;
-                float targetWet = rawTarget < 0.08f ? 0f : Mathf.Clamp01(Mathf.Round(rawTarget * 5f) * 0.2f);
+                float targetWet = rawTarget < 0.015f ? 0f : Mathf.Clamp01(rawTarget);
 
-                if (targetWet > 0.02f)
+                if (targetWet > 0.015f)
                 {
-                    if (!entry.IsCurrentlyWet || Mathf.Abs(targetWet - entry.AppliedWetLevel) >= 0.15f)
+                    if (!entry.IsCurrentlyWet || Mathf.Abs(targetWet - entry.AppliedWetLevel) >= 0.025f)
                     {
                         // Respect 1 texture bake/frame budget — BREAK without advancing _wetCursor so this block
                         // is baked immediately on the very next frame instead of waiting a full sweep!

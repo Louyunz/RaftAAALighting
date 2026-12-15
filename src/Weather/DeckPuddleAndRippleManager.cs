@@ -25,6 +25,8 @@ namespace RaftAAALighting
         private static readonly int PropColor = Shader.PropertyToID("_Color");
         private static readonly int PropTintColor = Shader.PropertyToID("_TintColor");
         private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
+        private static readonly int PropPuddleParams = Shader.PropertyToID("_PuddleParams");
+        private static readonly int IdPuddleSceneRT = Shader.PropertyToID("_RaftAAA_PuddleSceneTex");
 
         private readonly ModConfig _cfg;
         private readonly WeatherAtmosphereTracker _weather;
@@ -54,6 +56,14 @@ namespace RaftAAALighting
         private Texture2D _puddleMaskAtlas;
         private Texture2D _rippleRingTex;
         private bool _assetsBuilt;
+        private bool _usingSSRShader;
+
+        // Lightweight half-res scene color capture at BeforeForwardAlpha for real-time puddle SSR (zero cost when dry!)
+        private CommandBuffer _sceneCopyCmd;
+        private Camera _attachedSceneCam;
+        private RenderTexture _puddleSceneRT;
+        private int _lastCopyW;
+        private int _lastCopyH;
 
         private Transform _currentParent;
         private Vector3 _lastBuildCamAnchorPos;
@@ -80,6 +90,7 @@ namespace RaftAAALighting
 
         public void OnSceneLoaded()
         {
+            DetachSceneCopyCmd();
             DestroySceneObjects();
             _deckSamples.Clear();
             _puddleSamples.Clear();
@@ -92,6 +103,8 @@ namespace RaftAAALighting
 
         public void Dispose()
         {
+            DetachSceneCopyCmd();
+            if (_sceneCopyCmd != null) { _sceneCopyCmd.Dispose(); _sceneCopyCmd = null; }
             DestroySceneObjects();
 
             if (_puddleMat != null) { UnityEngine.Object.Destroy(_puddleMat); _puddleMat = null; }
@@ -99,6 +112,7 @@ namespace RaftAAALighting
             if (_puddleMaskAtlas != null) { UnityEngine.Object.Destroy(_puddleMaskAtlas); _puddleMaskAtlas = null; }
             if (_rippleRingTex != null) { UnityEngine.Object.Destroy(_rippleRingTex); _rippleRingTex = null; }
             _assetsBuilt = false;
+            _usingSSRShader = false;
         }
 
         private void DestroySceneObjects()
@@ -130,17 +144,27 @@ namespace RaftAAALighting
             float wetness = Mathf.Clamp01(_weather.Wetness * _cfg.RainWetnessIntensity.Value);
             float rainFactor = _weather.RainFactor;
 
-            // Smooth puddle fade-in starts once deck gets noticeably damp (> 0.14), evaporates cleanly back to 0
-            float puddleAlpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.14f, 0.85f, wetness));
+            // Smooth linear puddle fade-in starts once deck gets damp (> 0.08), evaporates cleanly back to 0
+            float puddleAlpha = Mathf.Clamp01(Mathf.InverseLerp(0.08f, 0.85f, wetness));
             if (puddleAlpha <= 0.01f && rainFactor <= 0.05f)
             {
                 SetVisible(false);
+                DetachSceneCopyCmd();
                 ActivePuddleCount = 0;
                 return;
             }
 
             EnsureAssetsAndObjects();
             if (_rootObj == null || _puddleMat == null) return;
+
+            if (_usingSSRShader && puddleAlpha > 0.01f)
+            {
+                EnsureSceneCopyAttached(cam);
+            }
+            else
+            {
+                DetachSceneCopyCmd();
+            }
 
             SyncParentTransform();
 
@@ -167,8 +191,72 @@ namespace RaftAAALighting
             if (camFwdAnchor.sqrMagnitude > 0.0001f) camFwdAnchor.Normalize();
 
             Color skyReflectTint = ComputeSkyReflectionTint();
-            UpdatePuddleMaterial(puddleAlpha, skyReflectTint);
+            UpdatePuddleMaterial(puddleAlpha, rainFactor, skyReflectTint);
             UpdateRaindropRipples(puddleAlpha, rainFactor, camAnchor, camFwdAnchor, skyReflectTint);
+        }
+
+        private void EnsureSceneCopyAttached(Camera cam)
+        {
+            if (cam == null) return;
+            if (_sceneCopyCmd == null)
+            {
+                _sceneCopyCmd = new CommandBuffer();
+                _sceneCopyCmd.name = "RaftAAA_PuddleSceneCopy";
+            }
+
+            if (_attachedSceneCam != cam)
+            {
+                DetachSceneCopyCmd();
+                cam.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, _sceneCopyCmd);
+                _attachedSceneCam = cam;
+                _lastCopyW = 0;
+            }
+
+            int hw = Mathf.Max(64, cam.pixelWidth / 2);
+            int hh = Mathf.Max(64, cam.pixelHeight / 2);
+            if (hw != _lastCopyW || hh != _lastCopyH || _puddleSceneRT == null || _sceneCopyCmd.sizeInBytes == 0)
+            {
+                _lastCopyW = hw;
+                _lastCopyH = hh;
+                RenderTextureFormat fmt = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+                    ? RenderTextureFormat.RGB111110Float
+                    : RenderTextureFormat.ARGBHalf;
+
+                if (_puddleSceneRT != null)
+                {
+                    _puddleSceneRT.Release();
+                    UnityEngine.Object.Destroy(_puddleSceneRT);
+                }
+                _puddleSceneRT = new RenderTexture(hw, hh, 0, fmt, RenderTextureReadWrite.Linear);
+                _puddleSceneRT.name = "RaftAAA_PuddleSceneRT";
+                _puddleSceneRT.filterMode = FilterMode.Bilinear;
+                _puddleSceneRT.wrapMode = TextureWrapMode.Clamp;
+                _puddleSceneRT.useMipMap = false;
+                _puddleSceneRT.hideFlags = HideFlags.DontSave;
+                _puddleSceneRT.Create();
+
+                _sceneCopyCmd.Clear();
+                _sceneCopyCmd.Blit(BuiltinRenderTextureType.CameraTarget, new RenderTargetIdentifier(_puddleSceneRT));
+                _sceneCopyCmd.SetGlobalTexture(IdPuddleSceneRT, new RenderTargetIdentifier(_puddleSceneRT));
+            }
+        }
+
+        private void DetachSceneCopyCmd()
+        {
+            if (_attachedSceneCam != null && _sceneCopyCmd != null)
+            {
+                try { _attachedSceneCam.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha, _sceneCopyCmd); } catch { }
+            }
+            _attachedSceneCam = null;
+            if (_sceneCopyCmd != null) _sceneCopyCmd.Clear();
+            if (_puddleSceneRT != null)
+            {
+                _puddleSceneRT.Release();
+                UnityEngine.Object.Destroy(_puddleSceneRT);
+                _puddleSceneRT = null;
+            }
+            _lastCopyW = 0;
+            _lastCopyH = 0;
         }
 
         private void SetVisible(bool visible)
@@ -229,13 +317,13 @@ namespace RaftAAALighting
             }
 
             float coverage = Mathf.Clamp(_cfg.DeckPuddleCoverage.Value, 0.1f, 1.0f);
-            float threshold = Mathf.Lerp(0.70f, 0.22f, coverage);
+            float threshold = Mathf.Lerp(0.58f, 0.14f, coverage);
             int quadCount = 0;
 
             for (int i = 0; i < _deckSamples.Count && quadCount < MaxPuddleQuads; i++)
             {
                 RainOcclusionManager.DeckSample s = _deckSamples[i];
-                if (s.SkyExposure < 0.48f) continue;
+                if (s.SkyExposure < 0.45f) continue;
 
                 float cluster = SmoothClusterNoise(s.CellX * 0.42f, s.CellZ * 0.42f);
                 if (cluster < threshold) continue;
@@ -245,10 +333,10 @@ namespace RaftAAALighting
                 uint h = HashCell(s.CellX, s.CellZ);
                 float jx = (((h & 0xFFu) / 255f) - 0.5f) * 0.28f;
                 float jz = ((((h >> 8) & 0xFFu) / 255f) - 0.5f) * 0.28f;
-                float sizeJitter = 0.88f + (((h >> 16) & 0xFFu) / 255f) * 0.42f;
+                float sizeJitter = 0.90f + (((h >> 16) & 0xFFu) / 255f) * 0.45f;
 
                 float strength = Mathf.InverseLerp(threshold, 1.0f, cluster);
-                float halfSize = Mathf.Lerp(0.48f, 0.86f, strength) * sizeJitter * Mathf.Lerp(0.68f, 1.0f, s.SkyExposure);
+                float halfSize = Mathf.Lerp(0.62f, 1.05f, strength) * sizeJitter * Mathf.Lerp(0.72f, 1.0f, s.SkyExposure);
 
                 float cx = s.LocalX + jx;
                 float cy = s.LocalY + 0.015f + (quadCount & 3) * 0.0005f;
@@ -344,7 +432,7 @@ namespace RaftAAALighting
             return new Color(r, g, b, 1f);
         }
 
-        private void UpdatePuddleMaterial(float puddleAlpha, Color skyTint)
+        private void UpdatePuddleMaterial(float puddleAlpha, float rainFactor, Color skyTint)
         {
             bool show = ActivePuddleCount > 0 && puddleAlpha > 0.01f;
             if (_puddleRenderer != null && _puddleRenderer.enabled != show)
@@ -354,12 +442,19 @@ namespace RaftAAALighting
             if (!show) return;
 
             float intensity = Mathf.Clamp(_cfg.DeckPuddleIntensity.Value, 0.1f, 1.5f);
-            // Soft, clearly visible organic sky-reflecting water pools (wooden planks remain clearly visible underneath!)
+
+            if (_usingSSRShader)
+            {
+                _puddleMat.SetColor(PropColor, skyTint.linear);
+                _puddleMat.SetVector(PropPuddleParams, new Vector4(puddleAlpha, rainFactor, intensity, Time.time));
+                return;
+            }
+
+            // Fallback path (legacy Sprites/Default if shader bundle unavailable)
             float finalAlpha = Mathf.Clamp(puddleAlpha * 0.44f * intensity, 0f, 0.65f);
 
             if (_puddleMat.HasProperty(PropTintColor))
             {
-                // Legacy Shaders/Particles/Alpha Blended multiplies output by 2.0 * _TintColor
                 _puddleMat.SetColor(PropTintColor, new Color(
                     Mathf.Clamp01(skyTint.r * 0.60f),
                     Mathf.Clamp01(skyTint.g * 0.64f),
@@ -480,8 +575,33 @@ namespace RaftAAALighting
             {
                 _puddleMaskAtlas = BuildPuddleMaskAtlas();
                 _rippleRingTex = BuildRippleRingTexture();
-                // Always use zero-keyword particle transparent shaders (Standard transparent variants are stripped in Raft's build!)
-                _puddleMat = CreateParticleTransparentMaterial("RaftAAA_DeckPuddleMat", _puddleMaskAtlas, false, 3000);
+
+                // Prefer custom Screen-Space Reflective Puddle shader from embedded bundle!
+                Shader ssrPuddleShader = null;
+                AssetBundle bundle = CachedPointShadowManager.GetOrLoadSharedBundle();
+                if (bundle != null)
+                {
+                    ssrPuddleShader = bundle.LoadAsset<Shader>("Assets/Shaders/ReflectiveDeckPuddles.shader");
+                    if (ssrPuddleShader == null) ssrPuddleShader = bundle.LoadAsset<Shader>("ReflectiveDeckPuddles");
+                }
+
+                if (ssrPuddleShader != null && ssrPuddleShader.isSupported)
+                {
+                    _puddleMat = new Material(ssrPuddleShader);
+                    _puddleMat.name = "RaftAAA_ReflectiveDeckPuddleMat";
+                    _puddleMat.hideFlags = HideFlags.DontSave;
+                    _puddleMat.SetTexture(PropMainTex, _puddleMaskAtlas);
+                    _puddleMat.renderQueue = 2980;
+                    _usingSSRShader = true;
+                    if (RaftAAALightingPlugin.Log != null)
+                        RaftAAALightingPlugin.Log.LogInfo("DeckPuddleAndRippleManager: Real-time SSR ReflectiveDeckPuddles shader active!");
+                }
+                else
+                {
+                    _puddleMat = CreateParticleTransparentMaterial("RaftAAA_DeckPuddleMat", _puddleMaskAtlas, false, 3000);
+                    _usingSSRShader = false;
+                }
+
                 _rippleMat = CreateParticleTransparentMaterial("RaftAAA_DeckRippleMat", _rippleRingTex, true, 3010);
                 _assetsBuilt = true;
             }
