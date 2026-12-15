@@ -25,6 +25,8 @@ public static class BuildAssetBundle
             VerifyCubemapFaceOrientations();
             Debug.Log("[RaftAAA Builder] Starting DX11 DeferredShading HDR end-to-end lighting + shadow + wave test...");
             VerifyDeferredLightingEndToEnd();
+            Debug.Log("[RaftAAA Builder] Starting DX11 VolumetricClouds DeferredShading HDR self-test...");
+            VerifyVolumetricCloudsEndToEnd();
 
             string bundleName = "raftaaa_cachedshadows.bundle";
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
@@ -36,7 +38,8 @@ public static class BuildAssetBundle
             builds[0].assetNames = new string[]
             {
                 "Assets/Shaders/LocalDepthCubeCaster.shader",
-                "Assets/Shaders/CachedPointLightDeferred.shader"
+                "Assets/Shaders/CachedPointLightDeferred.shader",
+                "Assets/Shaders/VolumetricClouds.shader"
             };
 
             AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(
@@ -360,6 +363,135 @@ public static class BuildAssetBundle
         UnityEngine.Object.DestroyImmediate(mainCamObj);
         UnityEngine.Object.DestroyImmediate(bakeCamObj);
         UnityEngine.Object.DestroyImmediate(anchor);
+    }
+
+    private static void VerifyVolumetricCloudsEndToEnd()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
+
+        Shader cloudShader = Shader.Find("RaftAAA/VolumetricClouds");
+        if (cloudShader == null || !cloudShader.isSupported)
+            throw new Exception("RaftAAA/VolumetricClouds shader missing or unsupported!");
+
+        // Create a simple uniform 3D noise texture (all 1.0) so clouds are guaranteed dense across the sky
+        Texture3D tex3d = new Texture3D(4, 4, 4, TextureFormat.RGBA32, false);
+        Color32[] cols = new Color32[64];
+        for (int i = 0; i < cols.Length; i++) cols[i] = new Color32(255, 255, 255, 255);
+        tex3d.SetPixels32(cols);
+        tex3d.Apply(false, false);
+
+        Material mat = new Material(cloudShader);
+        mat.SetTexture("_CloudShapeTex", tex3d);
+
+        // Place an opaque black cube in the lower-center foreground to verify depth occlusion!
+        GameObject occluder = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        occluder.transform.position = new Vector3(0f, 0f, 4f);
+        occluder.transform.localScale = new Vector3(1.8f, 1.8f, 1.8f);
+
+        GameObject camObj = new GameObject("TestCloudCam");
+        Camera cam = camObj.AddComponent<Camera>();
+        cam.enabled = false;
+        cam.renderingPath = RenderingPath.DeferredShading;
+        cam.allowHDR = true;
+        cam.allowMSAA = false;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.05f, 0.12f, 0.25f, 1f);
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 1000f;
+        cam.fieldOfView = 60f;
+        cam.aspect = 1f;
+        cam.transform.position = Vector3.zero;
+        cam.transform.rotation = Quaternion.Euler(-25f, 0f, 0f); // look up into sky
+
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = Color.black;
+
+        RenderTexture outRT = new RenderTexture(128, 128, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        outRT.Create();
+        cam.targetTexture = outRT;
+
+        mat.SetVector("_CloudFrustumBL", cam.ViewportPointToRay(new Vector3(0f, 0f, 0f)).direction);
+        mat.SetVector("_CloudFrustumBR", cam.ViewportPointToRay(new Vector3(1f, 0f, 0f)).direction);
+        mat.SetVector("_CloudFrustumTL", cam.ViewportPointToRay(new Vector3(0f, 1f, 0f)).direction);
+        mat.SetVector("_CloudFrustumTR", cam.ViewportPointToRay(new Vector3(1f, 1f, 0f)).direction);
+        mat.SetVector("_CloudCamPos", new Vector4(0f, 0f, 0f, 1000f));
+        mat.SetVector("_CloudCamForward", cam.transform.forward);
+        mat.SetVector("_CloudLayerParams", new Vector4(960f, 2600f, 1200000f, 120000f));
+        mat.SetVector("_CloudWeatherParams", new Vector4(0.85f, 1.0f, 0.2f, 0.0f));
+        mat.SetVector("_CloudQualityParams", new Vector4(24f, 4f, 0.0f, 45000f));
+        mat.SetVector("_CloudWindTime", new Vector4(0f, 0f, 1f, 0f));
+        mat.SetVector("_CloudTypeParams", new Vector4(0.5f, 0.3f, 0.2f, 0.4f));
+        mat.SetVector("_CloudLightDir", new Vector4(0.3f, 0.8f, 0.5f, 0.8f));
+        mat.SetVector("_CloudLightColor", new Vector4(2.0f, 1.9f, 1.7f, 1.0f));
+        mat.SetVector("_CloudAmbientTop", new Vector4(0.4f, 0.55f, 0.8f, 0f));
+        mat.SetVector("_CloudAmbientBottom", new Vector4(0.25f, 0.35f, 0.5f, 0f));
+        mat.SetVector("_CloudHorizonColor", new Vector4(0.5f, 0.65f, 0.85f, 0f));
+        mat.SetVector("_CloudShadowParams", new Vector4(0.85f, 2400f, 1.0f, 0f));
+
+        int tempId = Shader.PropertyToID("_TestCloudHalfRT");
+        CommandBuffer cmd = new CommandBuffer();
+        cmd.name = "TestVolumetricClouds";
+        cmd.GetTemporaryRT(tempId, 64, 64, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        cmd.Blit(BuiltinRenderTextureType.None, tempId, mat, 0);
+        cmd.Blit(tempId, BuiltinRenderTextureType.CameraTarget, mat, 1);
+        cmd.ReleaseTemporaryRT(tempId);
+        cam.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, cmd);
+
+        cam.Render();
+
+        Texture2D readTex = new Texture2D(128, 128, TextureFormat.RGBAFloat, false, true);
+        RenderTexture prev = RenderTexture.active;
+        RenderTexture.active = outRT;
+        readTex.ReadPixels(new Rect(0, 0, 128, 128), 0, 0);
+        RenderTexture.active = prev;
+
+        // Top-center pixel = open sky with clouds; cube projected pixel = occluded foreground!
+        Color skyCloudCol = readTex.GetPixel(64, 110);
+        Vector3 cubeVP = cam.WorldToViewportPoint(occluder.transform.position);
+        Color cubeCol = readTex.GetPixel(Mathf.Clamp((int)(cubeVP.x * 128), 0, 127), Mathf.Clamp((int)(cubeVP.y * 128), 0, 127));
+
+        bool pass = skyCloudCol.r > 0.25f && cubeCol.r < 0.08f;
+        Debug.Log(string.Format("[RaftAAA CloudTest] SKY_CLOUD=({0:F3},{1:F3},{2:F3}) OCCLUDED_CUBE=({3:F3},{4:F3},{5:F3}) -> {6}",
+            skyCloudCol.r, skyCloudCol.g, skyCloudCol.b, cubeCol.r, cubeCol.g, cubeCol.b, pass ? "PASS!" : "FAIL!"));
+
+        cam.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha, cmd);
+
+        // Verify Pass 2 (VolumetricCloudShadows) darkens ocean plane pixels at AfterForwardAlpha!
+        cam.transform.position = new Vector3(0f, 10f, 0f);
+        cam.transform.rotation = Quaternion.Euler(20f, 0f, 0f); // look down at ocean y=0
+        cam.backgroundColor = new Color(0.20f, 0.60f, 0.80f, 1f);
+        mat.SetVector("_CloudFrustumBL", cam.ViewportPointToRay(new Vector3(0f, 0f, 0f)).direction);
+        mat.SetVector("_CloudFrustumBR", cam.ViewportPointToRay(new Vector3(1f, 0f, 0f)).direction);
+        mat.SetVector("_CloudFrustumTL", cam.ViewportPointToRay(new Vector3(0f, 1f, 0f)).direction);
+        mat.SetVector("_CloudFrustumTR", cam.ViewportPointToRay(new Vector3(1f, 1f, 0f)).direction);
+        mat.SetVector("_CloudCamPos", new Vector4(0f, 10f, 0f, 1000f));
+        mat.SetVector("_CloudCamForward", cam.transform.forward);
+
+        CommandBuffer shdCmd = new CommandBuffer();
+        shdCmd.name = "TestCloudShadows";
+        shdCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, mat, 2);
+        cam.AddCommandBuffer(CameraEvent.AfterForwardAlpha, shdCmd);
+        cam.Render();
+
+        RenderTexture.active = outRT;
+        readTex.ReadPixels(new Rect(0, 0, 128, 128), 0, 0);
+        RenderTexture.active = prev;
+        Color oceanShadowCol = readTex.GetPixel(64, 32);
+        bool shdPass = oceanShadowCol.g < 0.45f; // darkened from 0.60 by cloud shadow!
+        Debug.Log(string.Format("[RaftAAA CloudShadowTest] OCEAN_SHADOW=({0:F3},{1:F3},{2:F3}) (orig=0.20,0.60,0.80) -> {3}",
+            oceanShadowCol.r, oceanShadowCol.g, oceanShadowCol.b, shdPass ? "PASS!" : "FAIL!"));
+        cam.RemoveCommandBuffer(CameraEvent.AfterForwardAlpha, shdCmd);
+        shdCmd.Dispose();
+        pass = pass && shdPass;
+        cmd.Dispose();
+        UnityEngine.Object.DestroyImmediate(readTex);
+        outRT.Release();
+        UnityEngine.Object.DestroyImmediate(mat);
+        UnityEngine.Object.DestroyImmediate(tex3d);
+        UnityEngine.Object.DestroyImmediate(camObj);
+        UnityEngine.Object.DestroyImmediate(occluder);
+
+        if (!pass) throw new Exception("VolumetricClouds DX11 self-test failed!");
     }
 
     private static Mesh BuildOutwardUnitSphere(int lonSegments, int latSegments)

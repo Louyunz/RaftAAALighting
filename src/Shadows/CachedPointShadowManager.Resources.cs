@@ -8,9 +8,13 @@ namespace RaftAAALighting
 {
     public sealed partial class CachedPointShadowManager
     {
-        public void EnsureInitialized()
+        private static AssetBundle _sharedBundle;
+        private static bool _sharedBundleLoadFailed;
+
+        internal static AssetBundle GetOrLoadSharedBundle()
         {
-            if (_initialized || _loadFailed) return;
+            if (_sharedBundle != null) return _sharedBundle;
+            if (_sharedBundleLoadFailed) return null;
 
             try
             {
@@ -34,7 +38,6 @@ namespace RaftAAALighting
 
                 if (bundleBytes == null || bundleBytes.Length == 0)
                 {
-                    // Fallback: check sibling file on disk next to DLL
                     string dllDir = Path.GetDirectoryName(asm.Location);
                     string diskPath = dllDir != null ? Path.Combine(dllDir, EmbeddedBundleName) : null;
                     if (!string.IsNullOrEmpty(diskPath) && File.Exists(diskPath))
@@ -45,18 +48,48 @@ namespace RaftAAALighting
 
                 if (bundleBytes == null || bundleBytes.Length == 0)
                 {
-                    _loadFailed = true;
-                    if (RaftAAALightingPlugin.Log != null)
-                        RaftAAALightingPlugin.Log.LogWarning("CachedPointShadowManager: Embedded shader bundle not found; falling back to native shadows.");
-                    return;
+                    _sharedBundleLoadFailed = true;
+                    return null;
                 }
 
-                _bundle = AssetBundle.LoadFromMemory(bundleBytes);
+                _sharedBundle = AssetBundle.LoadFromMemory(bundleBytes);
+                if (_sharedBundle == null)
+                {
+                    _sharedBundleLoadFailed = true;
+                }
+                return _sharedBundle;
+            }
+            catch (Exception ex)
+            {
+                _sharedBundleLoadFailed = true;
+                if (RaftAAALightingPlugin.Log != null)
+                    RaftAAALightingPlugin.Log.LogError("Shared shader AssetBundle load failed: " + ex);
+                return null;
+            }
+        }
+
+        internal static void UnloadSharedBundle()
+        {
+            if (_sharedBundle != null)
+            {
+                _sharedBundle.Unload(true);
+                _sharedBundle = null;
+            }
+            _sharedBundleLoadFailed = false;
+        }
+
+        public void EnsureInitialized()
+        {
+            if (_initialized || _loadFailed) return;
+
+            try
+            {
+                _bundle = GetOrLoadSharedBundle();
                 if (_bundle == null)
                 {
                     _loadFailed = true;
                     if (RaftAAALightingPlugin.Log != null)
-                        RaftAAALightingPlugin.Log.LogWarning("CachedPointShadowManager: Failed to load shader AssetBundle.");
+                        RaftAAALightingPlugin.Log.LogWarning("CachedPointShadowManager: Embedded shader bundle not found; falling back to native shadows.");
                     return;
                 }
 
@@ -122,7 +155,7 @@ namespace RaftAAALighting
             if (_cmd != null) { _cmd.Dispose(); _cmd = null; }
             if (_unitSphereMesh != null) { UnityEngine.Object.Destroy(_unitSphereMesh); _unitSphereMesh = null; }
             if (_deferredMat != null) { UnityEngine.Object.Destroy(_deferredMat); _deferredMat = null; }
-            if (_bundle != null) { _bundle.Unload(true); _bundle = null; }
+            _bundle = null;
             _initialized = false;
         }
 

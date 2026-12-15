@@ -3,6 +3,7 @@ using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.AzureSky;
 using UnityEngine.SceneManagement;
 
 namespace RaftAAALighting
@@ -12,7 +13,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "5.0.5";
+        public const string PluginVersion = "5.1.0";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
@@ -23,6 +24,7 @@ namespace RaftAAALighting
         internal DeckPuddleAndRippleManager DeckPuddles { get; private set; }
         internal ShadowBudgetManager Shadows { get; private set; }
         internal PipelineAndVisualsManager Pipeline { get; private set; }
+        internal VolumetricCloudManager VolumetricClouds { get; private set; }
         internal MaterialRefinementManager Materials { get; private set; }
         internal WaterEnhancementManager Water { get; private set; }
         internal ConfigOverlayUI OverlayUI { get; private set; }
@@ -40,9 +42,10 @@ namespace RaftAAALighting
             DeckPuddles = new DeckPuddleAndRippleManager(ModCfg, Weather, RainOcclusion);
             Shadows = new ShadowBudgetManager(ModCfg);
             Pipeline = new PipelineAndVisualsManager(ModCfg, Weather);
+            VolumetricClouds = new VolumetricCloudManager(ModCfg, Weather);
             Materials = new MaterialRefinementManager(ModCfg, Weather, RainOcclusion);
             Water = new WaterEnhancementManager(ModCfg, Weather);
-            OverlayUI = new ConfigOverlayUI(ModCfg, Shadows, Pipeline, Materials, Water, Weather, RainOcclusion, DeckPuddles);
+            OverlayUI = new ConfigOverlayUI(ModCfg, Shadows, Pipeline, VolumetricClouds, Materials, Water, Weather, RainOcclusion, DeckPuddles);
 
             SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -75,6 +78,11 @@ namespace RaftAAALighting
                 {
                     Shadows.Dispose();
                 }
+                if (VolumetricClouds != null)
+                {
+                    VolumetricClouds.Dispose();
+                }
+                CachedPointShadowManager.UnloadSharedBundle();
                 if (Materials != null)
                 {
                     Materials.RestoreAll();
@@ -94,6 +102,7 @@ namespace RaftAAALighting
             DeckPuddles.OnSceneLoaded();
             Shadows.OnSceneLoaded();
             Pipeline.OnSceneLoaded();
+            VolumetricClouds.OnSceneLoaded();
             Materials.OnSceneLoaded();
             Water.OnSceneLoaded();
         }
@@ -112,6 +121,7 @@ namespace RaftAAALighting
             RainOcclusion.Tick(cam);
             Shadows.Tick(cam);
             Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights);
+            VolumetricClouds.Tick(cam);
             Materials.Tick(cam);
             DeckPuddles.Tick(cam);
             Water.Tick();
@@ -132,6 +142,18 @@ namespace RaftAAALighting
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Pipeline != null)
                 inst.Pipeline.OnSkyEnvironmentLightUpdated(__instance);
+        }
+
+        [HarmonyPatch(typeof(AzureSkyController), "UpdateShaderUniforms")]
+        [HarmonyPostfix]
+        private static void AzureSkyController_UpdateShaderUniforms_Postfix(AzureSkyController __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Pipeline != null)
+            {
+                bool cloudsActive = inst.VolumetricClouds != null && inst.VolumetricClouds.IsActive;
+                inst.Pipeline.OnAzureSkyUniformsUpdated(__instance, cloudsActive);
+            }
         }
 
         [HarmonyPatch(typeof(LightSingularityManager), "SetLightDefaults")]

@@ -129,6 +129,18 @@ namespace RaftAAALighting
         public ConfigEntry<float> DeckPuddleCoverage;
         public ConfigEntry<float> DeckPuddleIntensity;
 
+        // 8. Volumetric Clouds & Sun Haze Fix
+        public ConfigEntry<bool> FixHazySun;
+        public ConfigEntry<float> SunClarity;
+        public ConfigEntry<bool> EnableVolumetricClouds;
+        public ConfigEntry<float> CloudResolutionScale;
+        public ConfigEntry<int> CloudRaymarchSteps;
+        public ConfigEntry<float> CloudCoverageOffset;
+        public ConfigEntry<float> CloudDensityScale;
+        public ConfigEntry<float> CloudWindSpeed;
+        public ConfigEntry<bool> EnableCloudShadows;
+        public ConfigEntry<float> CloudShadowStrength;
+
         public ModConfig(ConfigFile config)
         {
             _config = config;
@@ -188,10 +200,10 @@ namespace RaftAAALighting
                 "Ensure HDR rendering is enabled on the main camera for physically-based bloom and ACES tonemapping.");
             StableShadowCascades = config.Bind("2. Render Pipeline", "StableShadowCascades", true,
                 "Use StableFit directional shadow projection and optimized 4-cascade splits to eliminate shadow shimmering.");
-            SunShadowBias = config.Bind("2. Render Pipeline", "SunShadowBias", 0.02f,
-                new ConfigDescription("Directional sun/moon shadow depth bias.", new AcceptableValueRange<float>(0.005f, 0.1f)));
-            SunShadowNormalBias = config.Bind("2. Render Pipeline", "SunShadowNormalBias", 0.15f,
-                new ConfigDescription("Directional sun/moon shadow normal bias.", new AcceptableValueRange<float>(0.0f, 0.6f)));
+            SunShadowBias = config.Bind("2. Render Pipeline", "SunShadowBias", 0.010f,
+                new ConfigDescription("Directional sun/moon shadow depth bias (tight value seals thin raft floors/ceilings without self-shadow acne).", new AcceptableValueRange<float>(0.002f, 0.1f)));
+            SunShadowNormalBias = config.Bind("2. Render Pipeline", "SunShadowNormalBias", 0.05f,
+                new ConfigDescription("Directional sun/moon shadow normal bias (tight value prevents sunlight leaking through thin floors & wall seams).", new AcceptableValueRange<float>(0.0f, 0.6f)));
 
             // 3. AAA Visuals
             EnableAAAVisuals = config.Bind("3. AAA Visuals", "EnableAAAVisuals", true,
@@ -303,6 +315,27 @@ namespace RaftAAALighting
             DeckPuddleIntensity = config.Bind("7. Rain Occlusion Fix", "DeckPuddleIntensity", 0.95f,
                 new ConfigDescription("Reflective puddle visibility and raindrop ripple intensity.", new AcceptableValueRange<float>(0.20f, 1.40f)));
 
+            // 8. Volumetric Clouds & Sun Haze Fix
+            FixHazySun = config.Bind("8. Volumetric Clouds & Sun", "FixHazySun", true,
+                "Clear excessive Mie haze, directional volumetric skybox glare, and wide bloom halo so the sun looks crisp on clear days.");
+            SunClarity = config.Bind("8. Volumetric Clouds & Sun", "SunClarity", 0.85f,
+                new ConfigDescription("Strength of clear-day sun & sky haze removal (0 = vanilla hazy sun, 1 = crystal-clear sky).", new AcceptableValueRange<float>(0.0f, 1.0f)));
+            EnableVolumetricClouds = config.Bind("8. Volumetric Clouds & Sun", "EnableVolumetricClouds", true,
+                "Enable 3D raymarched volumetric clouds synchronized with Raft's internal WeatherManager & AzureSkyController.");
+            CloudResolutionScale = config.Bind("8. Volumetric Clouds & Sun", "CloudResolutionScale", 0.50f,
+                new ConfigDescription("Volumetric cloud raymarch resolution scale (0.50 = half-res with full-res depth composite).", new AcceptableValueRange<float>(0.25f, 1.0f)));
+            CloudRaymarchSteps = config.Bind("8. Volumetric Clouds & Sun", "CloudRaymarchSteps", 32,
+                new ConfigDescription("Raymarch step count per pixel (higher = smoother volumetric detail, lower = faster FPS).", new AcceptableValueRange<int>(16, 56)));
+            CloudCoverageOffset = config.Bind("8. Volumetric Clouds & Sun", "CloudCoverageOffset", 0.0f,
+                new ConfigDescription("Manual cloud coverage offset on top of Raft's weather sync (0 = exact weather sync).", new AcceptableValueRange<float>(-0.35f, 0.35f)));
+            CloudDensityScale = config.Bind("8. Volumetric Clouds & Sun", "CloudDensityScale", 1.0f,
+                new ConfigDescription("Volumetric cloud optical density multiplier.", new AcceptableValueRange<float>(0.40f, 1.80f)));
+            CloudWindSpeed = config.Bind("8. Volumetric Clouds & Sun", "CloudWindSpeed", 1.0f,
+                new ConfigDescription("Cloud wind drift speed multiplier (synchronized with Raft's wind direction & speed).", new AcceptableValueRange<float>(0.0f, 3.0f)));
+            EnableCloudShadows = config.Bind("8. Volumetric Clouds & Sun", "EnableCloudShadows", true,
+                "Project real-time drifting volumetric cloud shadows onto the sunlit ocean surface and islands.");
+            CloudShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "CloudShadowStrength", 0.78f,
+                new ConfigDescription("Intensity of volumetric cloud shadows on the ocean and terrain.", new AcceptableValueRange<float>(0.0f, 1.0f)));
 
             MigrateLegacyConfig();
             SaveNow();

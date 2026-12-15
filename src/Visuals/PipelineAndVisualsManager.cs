@@ -1,5 +1,6 @@
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.AzureSky;
 using UnityEngine.PostProcessing;
 
 namespace RaftAAALighting
@@ -8,6 +9,16 @@ namespace RaftAAALighting
     {
         private static readonly MethodInfo MethodVlrChangeResolution =
             typeof(VolumetricLightRenderer).GetMethod("ChangeResolution", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        // AzureSky global shader uniform IDs (verified from Assembly-CSharp.dll)
+        private static readonly int IdAzureKm = Shader.PropertyToID("_Azure_Km");
+        private static readonly int IdAzureBm = Shader.PropertyToID("_Azure_Bm");
+        private static readonly int IdAzureScattering = Shader.PropertyToID("_Azure_Scattering");
+        private static readonly int IdAzureSunDiskIntensity = Shader.PropertyToID("_Azure_SunDiskIntensity");
+        private static readonly int IdAzureFogBlend = Shader.PropertyToID("_Azure_FogBlend");
+        private static readonly int IdAzureHeightFogBlend = Shader.PropertyToID("_Azure_HeightFogBlend");
+        private static readonly int IdAzureDynCloudDensity = Shader.PropertyToID("_Azure_DynamicCloudLayer1Density");
+        private static readonly int IdAzureStaticCloudIntensity = Shader.PropertyToID("_Azure_StaticCloudIntensity");
 
         private readonly ModConfig _cfg;
         private readonly WeatherAtmosphereTracker _weather;
@@ -53,6 +64,12 @@ namespace RaftAAALighting
         private bool _sunCaptured;
         private float _nextSunScanTime;
 
+        // Directional VolumetricLight skybox haze control
+        private VolumetricLight _sunVolLight;
+        private bool _sunVolCaptured;
+        private float _origSunVolScattering;
+        private float _origSunVolSkyboxExtinction;
+
         // Indoor ambient attenuation probe (7-ray hemisphere, amortized every 0.15s)
         private static readonly Vector3[] ProbeDirs = new Vector3[]
         {
@@ -96,6 +113,8 @@ namespace RaftAAALighting
             _profileCaptured = false;
             _sunLight = null;
             _sunCaptured = false;
+            _sunVolLight = null;
+            _sunVolCaptured = false;
             _nextSunScanTime = 0f;
             IndoorFactor = 0f;
             _targetIndoorFactor = 0f;
@@ -196,7 +215,8 @@ namespace RaftAAALighting
 
                 if (QualitySettings.shadowCascades == 4)
                 {
-                    Vector3 targetSplit = new Vector3(0.06f, 0.20f, 0.48f);
+                    // Tight Cascade 0 (4.5%) gives ultra-high texel density around the raft to prevent floor/wall sun leaks
+                    Vector3 targetSplit = new Vector3(0.045f, 0.18f, 0.46f);
                     if ((QualitySettings.shadowCascade4Split - targetSplit).sqrMagnitude > 0.0001f)
                         QualitySettings.shadowCascade4Split = targetSplit;
                 }
@@ -233,6 +253,14 @@ namespace RaftAAALighting
                     _origSunBias = _sunLight.shadowBias;
                     _origSunNormalBias = _sunLight.shadowNormalBias;
                     _sunCaptured = true;
+
+                    _sunVolLight = _sunLight.GetComponent<VolumetricLight>();
+                    if (_sunVolLight != null)
+                    {
+                        _origSunVolScattering = _sunVolLight.ScatteringCoef;
+                        _origSunVolSkyboxExtinction = _sunVolLight.SkyboxExtinctionCoef;
+                        _sunVolCaptured = true;
+                    }
                 }
             }
 
@@ -242,11 +270,32 @@ namespace RaftAAALighting
                 {
                     _sunLight.shadowBias = _cfg.SunShadowBias.Value;
                     _sunLight.shadowNormalBias = _cfg.SunShadowNormalBias.Value;
+                    _sunLight.shadowNearPlane = 0.10f;
                 }
                 else if (_dirty && _sunCaptured)
                 {
                     _sunLight.shadowBias = _origSunBias;
                     _sunLight.shadowNormalBias = _origSunNormalBias;
+                }
+
+                // Fix hazy/foggy sun glare from directional VolumetricLight on clear days
+                if (_sunVolLight != null && _sunVolCaptured)
+                {
+                    if (_cfg.FixHazySun.Value)
+                    {
+                        float clearness = _weather != null
+                            ? Mathf.Clamp01(_weather.SunVisibility * (1f - _weather.FogFactor * 0.85f))
+                            : 1f;
+                        float clarity = Mathf.Clamp01(_cfg.SunClarity.Value);
+                        float t = clearness * clarity;
+                        _sunVolLight.ScatteringCoef = Mathf.Lerp(_origSunVolScattering, _origSunVolScattering * 0.22f, t);
+                        _sunVolLight.SkyboxExtinctionCoef = Mathf.Lerp(_origSunVolSkyboxExtinction, _origSunVolSkyboxExtinction * 0.15f, t);
+                    }
+                    else if (_dirty)
+                    {
+                        _sunVolLight.ScatteringCoef = _origSunVolScattering;
+                        _sunVolLight.SkyboxExtinctionCoef = _origSunVolSkyboxExtinction;
+                    }
                 }
 
                 // Bold weather & night directional sun/moonlight scaling (AzureSky sets intensity fresh in Update(), so LateUpdate scale is feedback-free)
@@ -342,7 +391,7 @@ namespace RaftAAALighting
                 }
             }
 
-            // 2. Dreamy Sunlit Bloom (BSL style)
+            // 2. Dreamy Sunlit Bloom (BSL style, tightened when FixHazySun is on so sun doesn't smear into a foggy halo)
             if (profile.bloom != null)
             {
                 profile.bloom.enabled = _cfg.EnableFilmicBloom.Value;
@@ -350,9 +399,11 @@ namespace RaftAAALighting
                 {
                     BloomModel.Settings bs = profile.bloom.settings;
                     bs.bloom.intensity = _cfg.BloomIntensity.Value;
-                    bs.bloom.threshold = _cfg.BloomThreshold.Value;
-                    bs.bloom.softKnee = 0.42f;
-                    bs.bloom.radius = 4.5f;
+                    bs.bloom.threshold = _cfg.FixHazySun.Value
+                        ? Mathf.Max(_cfg.BloomThreshold.Value, 1.55f)
+                        : _cfg.BloomThreshold.Value;
+                    bs.bloom.softKnee = _cfg.FixHazySun.Value ? 0.24f : 0.42f;
+                    bs.bloom.radius = _cfg.FixHazySun.Value ? 3.1f : 4.5f;
                     bs.bloom.antiFlicker = true;
                     profile.bloom.settings = bs;
                 }
@@ -524,6 +575,77 @@ namespace RaftAAALighting
             }
 
             IndoorFactor = Mathf.Lerp(IndoorFactor, _targetIndoorFactor, Mathf.Clamp01(Time.unscaledDeltaTime * 4.5f));
+        }
+
+        /// <summary>
+        /// Called via Harmony Postfix right after AzureSkyController.UpdateShaderUniforms()
+        /// to clear excessive Mie/fog haze around the sun on clear days and suppress AzureSky's
+        /// flat 2D cloud veil when 3D Volumetric Clouds are active.
+        /// </summary>
+        public void OnAzureSkyUniformsUpdated(AzureSkyController sky, bool volumetricCloudsActive)
+        {
+            if (sky == null) return;
+
+            if (_cfg.FixHazySun.Value)
+            {
+                float clearness = _weather != null
+                    ? Mathf.Clamp01(_weather.SunVisibility * (1f - _weather.FogFactor * 0.85f))
+                    : 1f;
+                float clarity = Mathf.Clamp01(_cfg.SunClarity.Value);
+                float t = clearness * clarity;
+
+                if (t > 0.001f)
+                {
+                    // Cut milky Mie scattering veil around the sun while keeping a clean crisp aureole
+                    Vector4 bm = Shader.GetGlobalVector(IdAzureBm);
+                    float bmScale = Mathf.Lerp(1.0f, 0.34f, t);
+                    Shader.SetGlobalVector(IdAzureBm, new Vector4(bm.x * bmScale, bm.y * bmScale, bm.z * bmScale, bm.w));
+
+                    float km = Shader.GetGlobalFloat(IdAzureKm);
+                    Shader.SetGlobalFloat(IdAzureKm, km * Mathf.Lerp(1.0f, 0.42f, t));
+
+                    float scat = Shader.GetGlobalFloat(IdAzureScattering);
+                    Shader.SetGlobalFloat(IdAzureScattering, scat * Mathf.Lerp(1.0f, 0.72f, t));
+
+                    // Keep the solar disk crisp and distinct (not washed out by haze)
+                    float sunDisk = Shader.GetGlobalFloat(IdAzureSunDiskIntensity);
+                    if (sunDisk > 0.01f)
+                    {
+                        Shader.SetGlobalFloat(IdAzureSunDiskIntensity, sunDisk * Mathf.Lerp(1.0f, 1.18f, t));
+                    }
+
+                    // Reduce clear-day sky fog-blend bleed so horizon haze doesn't wash over the sun
+                    float fogBlend = Shader.GetGlobalFloat(IdAzureFogBlend);
+                    Shader.SetGlobalFloat(IdAzureFogBlend, fogBlend * Mathf.Lerp(1.0f, 0.45f, t));
+
+                    float hFogBlend = Shader.GetGlobalFloat(IdAzureHeightFogBlend);
+                    Shader.SetGlobalFloat(IdAzureHeightFogBlend, hFogBlend * Mathf.Lerp(1.0f, 0.50f, t));
+                }
+            }
+
+            // In thick rain/fog/snow overcast, completely hide the sun disk & solar forward glare behind the clouds
+            if (_weather != null)
+            {
+                float overcastHide = Mathf.Clamp01(Mathf.Max(_weather.StormOvercastFactor, _weather.FogFactor));
+                if (overcastHide > 0.25f)
+                {
+                    float sunSuppress = Mathf.InverseLerp(0.25f, 0.78f, overcastHide);
+                    float sunDisk = Shader.GetGlobalFloat(IdAzureSunDiskIntensity);
+                    Shader.SetGlobalFloat(IdAzureSunDiskIntensity, sunDisk * (1.0f - sunSuppress));
+
+                    Vector4 bm = Shader.GetGlobalVector(IdAzureBm);
+                    float bmKeep = Mathf.Lerp(1.0f, 0.18f, sunSuppress);
+                    Shader.SetGlobalVector(IdAzureBm, new Vector4(bm.x * bmKeep, bm.y * bmKeep, bm.z * bmKeep, bm.w));
+                }
+            }
+
+            // When 3D Volumetric Clouds are active, cleanly hide AzureSky's flat 2D skybox cloud layer
+            // (decompiled AzureSkyController: _Azure_DynamicCloudLayer1Density = Lerp(25, 0, density), so 25 = hidden!)
+            if (volumetricCloudsActive)
+            {
+                Shader.SetGlobalFloat(IdAzureDynCloudDensity, 25.0f);
+                Shader.SetGlobalFloat(IdAzureStaticCloudIntensity, 0.0f);
+            }
         }
 
         /// <summary>

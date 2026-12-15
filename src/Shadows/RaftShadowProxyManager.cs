@@ -450,13 +450,45 @@ namespace RaftAAALighting
                 if (box == null || box.isTrigger) continue;
 
                 Vector3 sz = box.size;
+                Vector3 center = box.center;
                 if (sz.x <= 0.002f || sz.y <= 0.002f || sz.z <= 0.002f) continue;
+
+                // Seal micro-seams between adjacent Raft floor/ceiling/roof/wall BoxColliders so
+                // directional sunlight never slices through 1-2cm tile gaps or paper-thin floor slabs!
+                // CRITICAL: Always extrude horizontal slab thickness strictly DOWNWARD below the top surface
+                // so the invisible ShadowsOnly proxy NEVER rises above an open-air deck and self-shadows it!
+                bool isHorizontalSlab = (sz.y < 0.35f && sz.x > 0.55f && sz.z > 0.55f);
+                if (isHorizontalSlab)
+                {
+                    float origY = sz.y;
+                    sz.x += 0.04f;
+                    sz.z += 0.04f;
+                    if (sz.y < 0.14f)
+                    {
+                        float extraY = 0.14f - origY;
+                        sz.y = 0.14f;
+                        // Keep top face slightly below the visual deck top (-0.015m) while extending downward!
+                        center.y -= (extraY * 0.5f + 0.015f);
+                    }
+                    else
+                    {
+                        center.y -= 0.01f;
+                    }
+                }
+                else if (sz.y > 0.55f && (sz.x < 0.32f || sz.z < 0.32f))
+                {
+                    // Vertical wall slab: seal wall-to-floor & wall-to-wall corner joints without poking above top deck
+                    float extraH = 0.025f;
+                    sz.y += extraH;
+                    center.y -= extraH * 0.5f;
+                    if (sz.x >= sz.z) sz.x += 0.03f;
+                    else sz.z += 0.03f;
+                }
 
                 // Note: BlockCollisionConsolidator disables box.enabled on distant blocks,
                 // yet box.transform.localToWorldMatrix, box.center, and box.size remain 100% valid!
                 Matrix4x4 localToAnchor = worldToAnchor * box.transform.localToWorldMatrix;
                 Matrix4x4 normalMat = localToAnchor.inverse.transpose;
-                Vector3 center = box.center;
 
                 for (int f = 0; f < 6; f++)
                 {

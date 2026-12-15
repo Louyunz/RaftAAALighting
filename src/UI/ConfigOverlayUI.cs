@@ -8,6 +8,7 @@ namespace RaftAAALighting
         private readonly ModConfig _cfg;
         private readonly ShadowBudgetManager _shadows;
         private readonly PipelineAndVisualsManager _pipeline;
+        private readonly VolumetricCloudManager _clouds;
         private readonly MaterialRefinementManager _materials;
         private readonly WaterEnhancementManager _water;
         private readonly WeatherAtmosphereTracker _weather;
@@ -37,6 +38,7 @@ namespace RaftAAALighting
             ModConfig cfg,
             ShadowBudgetManager shadows,
             PipelineAndVisualsManager pipeline,
+            VolumetricCloudManager clouds,
             MaterialRefinementManager materials,
             WaterEnhancementManager water,
             WeatherAtmosphereTracker weather,
@@ -46,6 +48,7 @@ namespace RaftAAALighting
             _cfg = cfg;
             _shadows = shadows;
             _pipeline = pipeline;
+            _clouds = clouds;
             _materials = materials;
             _water = water;
             _weather = weather;
@@ -128,7 +131,7 @@ namespace RaftAAALighting
             string saveHint = _pendingSave
                 ? " [保存中...]"
                 : (Time.unscaledTime < _savedBannerUntil ? " [已自动保存]" : "");
-            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.0.5" + saveHint + "  [F10 关闭]");
+            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.1.0" + saveHint + "  [F10 关闭]");
             GUI.backgroundColor = prevBg;
         }
 
@@ -166,9 +169,10 @@ namespace RaftAAALighting
             // Telemetry bar
             GUILayout.Box(
                 string.Format(
-                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}\n实时阴影: {4}灯({5}Pass)  |  过渡: {6}灯  |  缓存: {7}灯(0Pass, 烘焙:{8})\n合并代理: {9}块({10}区)  |  杂物减负: {11}  |  潮湿:{12:F0}% 夜间:{13:F0}%  |  积水:{14} 涟漪:{15}",
+                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}  |  云量: {4:F0}%\n实时阴影: {5}灯({6}Pass)  |  过渡: {7}灯  |  缓存: {8}灯(0Pass, 烘焙:{9})\n合并代理: {10}块({11}区)  |  杂物减负: {12}  |  潮湿:{13:F0}% 夜间:{14:F0}%  |  积水:{15} 涟漪:{16}",
                     fps, ms, _pipeline.ActiveRenderingPathName,
                     _weather != null ? _weather.ActiveWeatherName : "?",
+                    _clouds != null && _clouds.IsActive ? _clouds.EffectiveCoverage * 100f : (_weather != null ? _weather.CloudCoverage * 100f : 0f),
                     _shadows.RealtimeShadowLights, _shadows.ActiveShadowPasses,
                     _shadows.TransitioningShadowLights,
                     _shadows.CachedShadowLights, _shadows.LastFrameBakedFaces,
@@ -337,6 +341,25 @@ namespace RaftAAALighting
             puddleChanged |= DrawToggle("湿甲板反射积水与雨滴涟漪 (Puddles & Ripples)", _cfg.EnableDeckPuddlesAndRipples);
             puddleChanged |= DrawFloatSlider("甲板积水覆盖率 (Coverage)", _cfg.DeckPuddleCoverage, 0.15f, 1.0f);
             puddleChanged |= DrawFloatSlider("积水与涟漪强度 (Intensity)", _cfg.DeckPuddleIntensity, 0.20f, 1.40f);
+
+            GUILayout.Space(8f);
+            GUILayout.Label("8. 3D 体积云与太阳清晰度 / Volumetric Clouds & Sun", _headerStyle);
+            changed |= DrawToggle("修复太阳雾蒙蒙 (消除过度Mie雾霾与眩光)", _cfg.FixHazySun);
+            changed |= DrawFloatSlider("晴天太阳与天空通透度 (Sun Clarity)", _cfg.SunClarity, 0.0f, 1.0f);
+            changed |= DrawToggle("启用 3D 体积云 (自动同步游戏内部天气/雷暴/风速)", _cfg.EnableVolumetricClouds);
+            if (_cfg.EnableVolumetricClouds.Value)
+            {
+                changed |= DrawFloatSlider("体积云渲染分辨率 (推荐 0.50 半分辨率)", _cfg.CloudResolutionScale, 0.25f, 1.0f);
+                changed |= DrawIntSlider("光线步进精度 (Steps)", _cfg.CloudRaymarchSteps, 16, 56);
+                changed |= DrawFloatSlider("云量手动微调 (0=完全按天气同步)", _cfg.CloudCoverageOffset, -0.35f, 0.35f);
+                changed |= DrawFloatSlider("云层厚度密度 (Density)", _cfg.CloudDensityScale, 0.40f, 1.80f);
+                changed |= DrawFloatSlider("云层风速倍率 (Wind Speed)", _cfg.CloudWindSpeed, 0.0f, 3.0f);
+                changed |= DrawToggle("云层向海面与岛屿投射实时阴影 (Cloud Shadows)", _cfg.EnableCloudShadows);
+                if (_cfg.EnableCloudShadows.Value)
+                {
+                    changed |= DrawFloatSlider("海面云影强度 (Shadow Strength)", _cfg.CloudShadowStrength, 0.0f, 1.0f);
+                }
+            }
 
             GUILayout.EndScrollView();
 

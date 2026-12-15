@@ -25,6 +25,9 @@ namespace RaftAAALighting
                     EnableWaterEnhancement.Value = false;
                     EnableRainRoofFix.Value = false;
                     EnableDeckPuddlesAndRipples.Value = false;
+                    FixHazySun.Value = false;
+                    EnableVolumetricClouds.Value = false;
+                    EnableCloudShadows.Value = false;
                     break;
 
                 case QualityPreset.Performance:
@@ -85,6 +88,13 @@ namespace RaftAAALighting
                     EnableRainRoofFix.Value = true;
                     EnableDeckPuddlesAndRipples.Value = true;
                     DeckPuddleCoverage.Value = 0.45f;
+                    FixHazySun.Value = true;
+                    SunClarity.Value = 0.85f;
+                    EnableVolumetricClouds.Value = true;
+                    CloudResolutionScale.Value = 0.35f;
+                    CloudRaymarchSteps.Value = 24;
+                    EnableCloudShadows.Value = true;
+                    CloudShadowStrength.Value = 0.72f;
                     break;
 
                 case QualityPreset.Balanced:
@@ -147,6 +157,13 @@ namespace RaftAAALighting
                     EnableRainRoofFix.Value = true;
                     EnableDeckPuddlesAndRipples.Value = true;
                     DeckPuddleCoverage.Value = 0.55f;
+                    FixHazySun.Value = true;
+                    SunClarity.Value = 0.85f;
+                    EnableVolumetricClouds.Value = true;
+                    CloudResolutionScale.Value = 0.50f;
+                    CloudRaymarchSteps.Value = 32;
+                    EnableCloudShadows.Value = true;
+                    CloudShadowStrength.Value = 0.78f;
                     break;
 
                 case QualityPreset.AAAUltra:
@@ -209,6 +226,13 @@ namespace RaftAAALighting
                     EnableRainRoofFix.Value = true;
                     EnableDeckPuddlesAndRipples.Value = true;
                     DeckPuddleCoverage.Value = 0.65f;
+                    FixHazySun.Value = true;
+                    SunClarity.Value = 0.90f;
+                    EnableVolumetricClouds.Value = true;
+                    CloudResolutionScale.Value = 0.65f;
+                    CloudRaymarchSteps.Value = 44;
+                    EnableCloudShadows.Value = true;
+                    CloudShadowStrength.Value = 0.85f;
                     break;
             }
             MigrateLegacyConfig();
@@ -261,6 +285,19 @@ namespace RaftAAALighting
                     RealtimeShadowRadius.Value = 2.5f;
                 }
                 ConfigSchemaVersion.Value = 7;
+            }
+            if (ConfigSchemaVersion.Value < 9)
+            {
+                // Auto-migrate sun shadow biases to balanced leak-free + zero-acne values
+                if (SunShadowBias.Value >= 0.018f || SunShadowBias.Value <= 0.006f)
+                {
+                    SunShadowBias.Value = 0.010f;
+                }
+                if (SunShadowNormalBias.Value >= 0.12f || SunShadowNormalBias.Value <= 0.035f)
+                {
+                    SunShadowNormalBias.Value = 0.05f;
+                }
+                ConfigSchemaVersion.Value = 9;
             }
         }
     }
