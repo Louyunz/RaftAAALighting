@@ -50,7 +50,8 @@ if (Test-Path $bundlePath) {
     $argsList += "/resource:$bundlePath,raftaaa_cachedshadows.bundle"
 }
 
-$sources = Get-ChildItem -LiteralPath $srcDir -Filter '*.cs' | ForEach-Object { $_.FullName }
+$codeDir = Join-Path $srcDir 'src'
+$sources = Get-ChildItem -LiteralPath $codeDir -Recurse -File -Filter '*.cs' | Sort-Object FullName | ForEach-Object { $_.FullName }
 $argsList += $sources
 
 Write-Output "Compiling RaftAAALighting.dll with csc.exe..."

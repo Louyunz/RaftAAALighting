@@ -1,2 +1,6 @@
 *.dll
 ShaderBuilder/*
+!ShaderBuilder/Assets/
+ShaderBuilder/Assets/*
+!ShaderBuilder/Assets/Shaders/
+!ShaderBuilder/Assets/Editor/

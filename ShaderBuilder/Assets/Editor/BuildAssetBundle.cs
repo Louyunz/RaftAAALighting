@@ -1,0 +1,399 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public static class BuildAssetBundle
+{
+    [MenuItem("RaftAAA/Build & Verify Cached Shadow Bundle")]
+    public static void BuildFromMenu()
+    {
+        BuildInternal(false);
+    }
+
+    public static void BuildAndVerify()
+    {
+        BuildInternal(true);
+    }
+
+    private static void BuildInternal(bool exitWhenDone)
+    {
+        try
+        {
+            Debug.Log("[RaftAAA Builder] Starting DX11 6-face cubemap orientation self-test...");
+            VerifyCubemapFaceOrientations();
+            Debug.Log("[RaftAAA Builder] Starting DX11 DeferredShading HDR end-to-end lighting + shadow + wave test...");
+            VerifyDeferredLightingEndToEnd();
+
+            string bundleName = "raftaaa_cachedshadows.bundle";
+            string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
+            string tempOutDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "BuiltBundles"));
+            if (!Directory.Exists(tempOutDir)) Directory.CreateDirectory(tempOutDir);
+
+            AssetBundleBuild[] builds = new AssetBundleBuild[1];
+            builds[0].assetBundleName = bundleName;
+            builds[0].assetNames = new string[]
+            {
+                "Assets/Shaders/LocalDepthCubeCaster.shader",
+                "Assets/Shaders/CachedPointLightDeferred.shader"
+            };
+
+            AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(
+                tempOutDir,
+                builds,
+                BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.ForceRebuildAssetBundle,
+                BuildTarget.StandaloneWindows64);
+
+            if (manifest == null)
+            {
+                Debug.LogError("[RaftAAA Builder] BuildAssetBundles returned null!");
+                if (exitWhenDone) EditorApplication.Exit(1);
+                return;
+            }
+
+            string builtFile = Path.Combine(tempOutDir, bundleName);
+            string destFile = Path.Combine(outDir, bundleName);
+            File.Copy(builtFile, destFile, true);
+            Debug.Log("[RaftAAA Builder] SUCCESS! Built & copied bundle to: " + destFile + " (" + new FileInfo(destFile).Length + " bytes)");
+            if (exitWhenDone) EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError("[RaftAAA Builder] FAILED: " + ex);
+            if (exitWhenDone) EditorApplication.Exit(1);
+        }
+    }
+
+    private static void VerifyCubemapFaceOrientations()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+        {
+            Debug.Log("[RaftAAA Builder] Null graphics device (-nographics); skipping GPU face test.");
+            return;
+        }
+
+        Shader caster = Shader.Find("RaftAAA/LocalDepthCubeCaster");
+        Shader deferred = Shader.Find("RaftAAA/CachedPointLightDeferred");
+        if (caster == null || deferred == null)
+            throw new Exception("Could not find custom shaders for verification!");
+
+        // Place 6 distinct test spheres slightly off-center on each axis so we verify BOTH horizontal AND vertical orientation!
+        Vector3[] targets = new Vector3[]
+        {
+            new Vector3( 3.0f,  0.9f, -0.6f), // +X face (off-center +Y, -Z)
+            new Vector3(-3.0f,  0.9f,  0.6f), // -X face (off-center +Y, +Z)
+            new Vector3( 0.6f,  3.0f, -0.9f), // +Y face (off-center +X, -Z)
+            new Vector3( 0.6f, -3.0f,  0.9f), // -Y face (off-center +X, +Z)
+            new Vector3( 0.6f,  0.9f,  3.0f), // +Z face (off-center +X, +Y)
+            new Vector3(-0.6f,  0.9f, -3.0f)  // -Z face (off-center -X, +Y)
+        };
+
+        GameObject[] spheres = new GameObject[targets.Length];
+        for (int i = 0; i < targets.Length; i++)
+        {
+            spheres[i] = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            spheres[i].transform.position = targets[i];
+            spheres[i].transform.localScale = Vector3.one * 0.6f;
+        }
+
+        GameObject camObj = new GameObject("TestBakeCam");
+        Camera cam = camObj.AddComponent<Camera>();
+        cam.enabled = false;
+        cam.fieldOfView = 90f;
+        cam.aspect = 1f;
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 10f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.white;
+        cam.allowHDR = false;
+        cam.allowMSAA = false;
+
+        RenderTexture faceRT = new RenderTexture(128, 128, 16, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+        faceRT.Create();
+        RenderTexture cubeRT = new RenderTexture(128, 128, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+        cubeRT.dimension = TextureDimension.Cube;
+        cubeRT.Create();
+
+        // Test BOTH candidate up-vector conventions to log definitively which matches DX11 Graphics.CopyTexture!
+        Quaternion[][] conventions = new Quaternion[][]
+        {
+            // Convention A: standard DX11 top = +camUp (if CopyTexture copies top-to-top)
+            new Quaternion[]
+            {
+                Quaternion.LookRotation(Vector3.right,   Vector3.up),
+                Quaternion.LookRotation(Vector3.left,    Vector3.up),
+                Quaternion.LookRotation(Vector3.up,      Vector3.back),
+                Quaternion.LookRotation(Vector3.down,    Vector3.forward),
+                Quaternion.LookRotation(Vector3.forward, Vector3.up),
+                Quaternion.LookRotation(Vector3.back,    Vector3.up)
+            },
+            // Convention B: Y-flipped up (if Unity RenderTexture Y-flip makes CopyTexture row 0 = -camUp)
+            new Quaternion[]
+            {
+                Quaternion.LookRotation(Vector3.right,   Vector3.down),
+                Quaternion.LookRotation(Vector3.left,    Vector3.down),
+                Quaternion.LookRotation(Vector3.up,      Vector3.forward),
+                Quaternion.LookRotation(Vector3.down,    Vector3.back),
+                Quaternion.LookRotation(Vector3.forward, Vector3.down),
+                Quaternion.LookRotation(Vector3.back,    Vector3.down)
+            }
+        };
+
+        Material testMat = new Material(deferred);
+        RenderTexture sampleRT = new RenderTexture(4, 4, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+        sampleRT.Create();
+        Texture2D readTex = new Texture2D(4, 4, TextureFormat.RGBAFloat, false, true);
+
+        Shader.SetGlobalVector("_RaftBakeLightPos", new Vector4(0f, 0f, 0f, 1f / 10f));
+        cam.targetTexture = faceRT;
+
+        // Also place a sphere straight down +X (3,0,0) to verify faceRT renders & CopyTexture copies!
+        GameObject centerSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        centerSphere.transform.position = new Vector3(3.0f, 0f, 0f);
+        centerSphere.transform.localScale = Vector3.one * 1.2f;
+
+        cam.transform.position = Vector3.zero;
+        cam.transform.rotation = Quaternion.LookRotation(Vector3.right, Vector3.up);
+        cam.RenderWithShader(caster, "RenderType");
+        Texture2D faceRead = new Texture2D(128, 128, TextureFormat.RFloat, false, true);
+        RenderTexture prev0 = RenderTexture.active;
+        RenderTexture.active = faceRT;
+        faceRead.ReadPixels(new Rect(0, 0, 128, 128), 0, 0);
+        RenderTexture.active = prev0;
+        Debug.Log(string.Format("[RaftAAA FaceTest] faceRT(+X centerSphere) center={0:F3}, corner={1:F3}",
+            faceRead.GetPixel(64, 64).r, faceRead.GetPixel(2, 2).r));
+        UnityEngine.Object.DestroyImmediate(centerSphere);
+        UnityEngine.Object.DestroyImmediate(faceRead);
+
+        for (int c = 0; c < conventions.Length; c++)
+        {
+            for (int f = 0; f < 6; f++)
+            {
+                cam.transform.position = Vector3.zero;
+                cam.transform.rotation = conventions[c][f];
+                cam.RenderWithShader(caster, "RenderType");
+                Graphics.CopyTexture(faceRT, 0, 0, cubeRT, f, 0);
+            }
+
+            testMat.SetTexture("_CachedShadowCube", cubeRT);
+            int hits = 0;
+            for (int i = 0; i < targets.Length; i++)
+            {
+                testMat.SetVector("_TestSampleDir", new Vector4(targets[i].x, targets[i].y, targets[i].z, 0f));
+                Graphics.Blit(Texture2D.whiteTexture, sampleRT, testMat, 2);
+                RenderTexture prev = RenderTexture.active;
+                RenderTexture.active = sampleRT;
+                readTex.ReadPixels(new Rect(0, 0, 4, 4), 0, 0);
+                RenderTexture.active = prev;
+                float val = readTex.GetPixel(2, 2).r;
+                bool hit = val < 0.45f; // sphere is at ~3.1m / 10m = 0.31
+                if (hit) hits++;
+                Debug.Log(string.Format("[RaftAAA FaceTest] Conv={0} Target#{1} ({2}) -> sampled={3:F3} ({4})",
+                    c == 0 ? "A(up=+Y)" : "B(up=-Y)", i, targets[i], val, hit ? "HIT" : "MISS"));
+            }
+            Debug.Log(string.Format("[RaftAAA FaceTest] Convention {0}: {1}/6 HIT", c == 0 ? "A(up=+Y)" : "B(up=-Y)", hits));
+        }
+
+        UnityEngine.Object.DestroyImmediate(readTex);
+        sampleRT.Release();
+        faceRT.Release();
+        cubeRT.Release();
+        UnityEngine.Object.DestroyImmediate(testMat);
+        UnityEngine.Object.DestroyImmediate(camObj);
+        for (int i = 0; i < spheres.Length; i++) UnityEngine.Object.DestroyImmediate(spheres[i]);
+    }
+
+    private static void VerifyDeferredLightingEndToEnd()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
+
+        Shader caster = Shader.Find("RaftAAA/LocalDepthCubeCaster");
+        Shader deferred = Shader.Find("RaftAAA/CachedPointLightDeferred");
+
+        // Create a pivoted raft room with a floor and a dividing wall at X=0:
+        // Light at (-2, 1.5, 0) range=8, floor at Y=0 from X=-5..+5.
+        // Left side of wall (X=-2) MUST be brightly lit; right side of wall (X=+2) MUST be dark (shadowed)!
+        GameObject anchor = new GameObject("TestRaftAnchor");
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.transform.SetParent(anchor.transform, false);
+        floor.transform.localPosition = new Vector3(0f, -0.1f, 0f);
+        floor.transform.localScale = new Vector3(12f, 0.2f, 12f);
+
+        GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.transform.SetParent(anchor.transform, false);
+        wall.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        wall.transform.localScale = new Vector3(0.2f, 3.0f, 12f);
+
+        // Bake cached shadow cubemap at anchor rotation = identity, light local pos = (-2, 1.5, 0)
+        Vector3 lightLocalPos = new Vector3(-2f, 1.5f, 0f);
+        float lightRange = 10f;
+
+        GameObject bakeCamObj = new GameObject("TestDeferredBakeCam");
+        Camera bakeCam = bakeCamObj.AddComponent<Camera>();
+        bakeCam.enabled = false;
+        bakeCam.fieldOfView = 90f;
+        bakeCam.aspect = 1f;
+        bakeCam.nearClipPlane = 0.12f;
+        bakeCam.farClipPlane = lightRange;
+        bakeCam.clearFlags = CameraClearFlags.SolidColor;
+        bakeCam.backgroundColor = Color.white;
+        bakeCam.allowHDR = false;
+        bakeCam.allowMSAA = false;
+
+        RenderTexture faceRT = new RenderTexture(256, 256, 16, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+        faceRT.Create();
+        RenderTexture cubeRT = new RenderTexture(256, 256, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+        cubeRT.dimension = TextureDimension.Cube;
+        cubeRT.filterMode = FilterMode.Bilinear;
+        cubeRT.Create();
+
+        Quaternion[] faceRots = new Quaternion[]
+        {
+            Quaternion.LookRotation(Vector3.right,   Vector3.up),
+            Quaternion.LookRotation(Vector3.left,    Vector3.up),
+            Quaternion.LookRotation(Vector3.up,      Vector3.back),
+            Quaternion.LookRotation(Vector3.down,    Vector3.forward),
+            Quaternion.LookRotation(Vector3.forward, Vector3.up),
+            Quaternion.LookRotation(Vector3.back,    Vector3.up)
+        };
+
+        bakeCam.targetTexture = faceRT;
+        Vector3 bakedWorldPos = anchor.transform.TransformPoint(lightLocalPos);
+        Shader.SetGlobalVector("_RaftBakeLightPos", new Vector4(bakedWorldPos.x, bakedWorldPos.y, bakedWorldPos.z, 1f / lightRange));
+        for (int f = 0; f < 6; f++)
+        {
+            bakeCam.transform.position = bakedWorldPos;
+            bakeCam.transform.rotation = anchor.transform.rotation * faceRots[f];
+            bakeCam.RenderWithShader(caster, "RenderType");
+            Graphics.CopyTexture(faceRT, 0, 0, cubeRT, f, 0);
+        }
+
+        // Now tilt the raft by (14 deg pitch, -11 deg roll) to test wave-invariance WITHOUT re-baking!
+        anchor.transform.rotation = Quaternion.Euler(14f, 8f, -11f);
+        anchor.transform.position = new Vector3(0.5f, 0.3f, -0.4f);
+
+        // Set up DeferredShading HDR main camera looking down at the tilted floor across the wall
+        GameObject mainCamObj = new GameObject("TestDeferredMainCam");
+        Camera mainCam = mainCamObj.AddComponent<Camera>();
+        mainCam.enabled = false;
+        mainCam.renderingPath = RenderingPath.DeferredShading;
+        mainCam.allowHDR = true;
+        mainCam.allowMSAA = false;
+        mainCam.clearFlags = CameraClearFlags.SolidColor;
+        mainCam.backgroundColor = Color.black;
+        mainCam.nearClipPlane = 0.1f;
+        mainCam.farClipPlane = 100f;
+        mainCam.fieldOfView = 60f;
+        mainCam.aspect = 1f;
+
+        RenderSettings.ambientMode = AmbientMode.Flat;
+        RenderSettings.ambientLight = Color.black;
+
+        RenderTexture outRT = new RenderTexture(128, 128, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        outRT.Create();
+        mainCam.targetTexture = outRT;
+
+        // Build outward-facing unit sphere (radius 0.5)
+        Mesh sphereMesh = BuildOutwardUnitSphere(16, 10);
+        Material defMat = new Material(deferred);
+        MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+        CommandBuffer cmd = new CommandBuffer();
+        cmd.name = "TestCachedPointLight";
+        mainCam.AddCommandBuffer(CameraEvent.AfterLighting, cmd);
+
+        // Test BOTH camera OUTSIDE sphere (elevated at local (0, 12, -5)) AND INSIDE sphere (at local (-1, 3.5, -2.5))
+        Vector3[] camLocalPositions = new Vector3[]
+        {
+            new Vector3(0f, 11.5f, -5.0f), // Outside sphere (dist > 10m)
+            new Vector3(0f, 5.5f, -3.5f)   // Inside sphere (dist < 10m)
+        };
+        string[] camLabels = new string[] { "OUTSIDE_SPHERE", "INSIDE_SPHERE" };
+
+        Texture2D readTex = new Texture2D(128, 128, TextureFormat.RGBAFloat, false, true);
+
+        for (int c = 0; c < camLocalPositions.Length; c++)
+        {
+            Vector3 camW = anchor.transform.TransformPoint(camLocalPositions[c]);
+            Vector3 lookTarget = anchor.transform.TransformPoint(new Vector3(0f, 0f, 0f));
+            mainCam.transform.position = camW;
+            mainCam.transform.LookAt(lookTarget, anchor.transform.up);
+
+            Vector3 lightW = anchor.transform.TransformPoint(lightLocalPos);
+            cmd.Clear();
+            mpb.Clear();
+            mpb.SetTexture("_CachedShadowCube", cubeRT);
+            mpb.SetVector("_CachedLightPos", new Vector4(lightW.x, lightW.y, lightW.z, lightRange));
+            mpb.SetVector("_CachedLightColor", new Vector4(3.0f, 2.5f, 2.0f, 1f / lightRange));
+            mpb.SetVector("_CachedShadowParams", new Vector4(0.015f / lightRange, 0.08f, 0.0085f, 1.0f));
+            mpb.SetMatrix("_AnchorWorldToLocal", anchor.transform.worldToLocalMatrix);
+            cmd.DrawMesh(sphereMesh, Matrix4x4.TRS(lightW, Quaternion.identity, Vector3.one * (lightRange * 2.2f)), defMat, 0, 0, mpb);
+
+            mainCam.Render();
+
+            RenderTexture prev = RenderTexture.active;
+            RenderTexture.active = outRT;
+            readTex.ReadPixels(new Rect(0, 0, 128, 128), 0, 0);
+            RenderTexture.active = prev;
+
+            // Project lit floor point (-2, 0, 0) and shadowed floor point (+2, 0, 0) to screen pixels!
+            Vector3 litPtW = anchor.transform.TransformPoint(new Vector3(-2.0f, 0.0f, 0.0f));
+            Vector3 shdPtW = anchor.transform.TransformPoint(new Vector3( 2.0f, 0.0f, 0.0f));
+            Vector3 litVP = mainCam.WorldToViewportPoint(litPtW);
+            Vector3 shdVP = mainCam.WorldToViewportPoint(shdPtW);
+            Color litCol = readTex.GetPixel(Mathf.Clamp((int)(litVP.x * 128), 0, 127), Mathf.Clamp((int)(litVP.y * 128), 0, 127));
+            Color shdCol = readTex.GetPixel(Mathf.Clamp((int)(shdVP.x * 128), 0, 127), Mathf.Clamp((int)(shdVP.y * 128), 0, 127));
+
+            Debug.Log(string.Format("[RaftAAA DeferredTest] {0} (tilted 14deg/11deg): LIT_SIDE=({1:F3},{2:F3},{3:F3}) SHADOW_SIDE=({4:F3},{5:F3},{6:F3}) -> {7}",
+                camLabels[c], litCol.r, litCol.g, litCol.b, shdCol.r, shdCol.g, shdCol.b,
+                (litCol.r > 0.05f && shdCol.r < 0.01f) ? "PASS!" : "FAIL!"));
+        }
+
+        mainCam.RemoveCommandBuffer(CameraEvent.AfterLighting, cmd);
+        cmd.Dispose();
+        UnityEngine.Object.DestroyImmediate(readTex);
+        outRT.Release();
+        faceRT.Release();
+        cubeRT.Release();
+        UnityEngine.Object.DestroyImmediate(sphereMesh);
+        UnityEngine.Object.DestroyImmediate(defMat);
+        UnityEngine.Object.DestroyImmediate(mainCamObj);
+        UnityEngine.Object.DestroyImmediate(bakeCamObj);
+        UnityEngine.Object.DestroyImmediate(anchor);
+    }
+
+    private static Mesh BuildOutwardUnitSphere(int lonSegments, int latSegments)
+    {
+        Mesh mesh = new Mesh();
+        Vector3[] verts = new Vector3[(lonSegments + 1) * (latSegments + 1)];
+        int idx = 0;
+        for (int lat = 0; lat <= latSegments; lat++)
+        {
+            float a1 = Mathf.PI * lat / latSegments;
+            float sin1 = Mathf.Sin(a1);
+            float cos1 = Mathf.Cos(a1);
+            for (int lon = 0; lon <= lonSegments; lon++)
+            {
+                float a2 = 2f * Mathf.PI * lon / lonSegments;
+                verts[idx++] = new Vector3(0.5f * sin1 * Mathf.Cos(a2), 0.5f * cos1, 0.5f * sin1 * Mathf.Sin(a2));
+            }
+        }
+        int[] tris = new int[lonSegments * latSegments * 6];
+        int t = 0;
+        for (int lat = 0; lat < latSegments; lat++)
+        {
+            for (int lon = 0; lon < lonSegments; lon++)
+            {
+                int cur = lat * (lonSegments + 1) + lon;
+                int next = cur + lonSegments + 1;
+                // Outward-facing clockwise winding in Unity left-handed coords
+                tris[t++] = cur; tris[t++] = cur + 1; tris[t++] = next;
+                tris[t++] = cur + 1; tris[t++] = next + 1; tris[t++] = next;
+            }
+        }
+        mesh.vertices = verts;
+        mesh.triangles = tris;
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+}
