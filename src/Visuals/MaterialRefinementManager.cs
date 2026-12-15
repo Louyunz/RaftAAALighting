@@ -82,6 +82,7 @@ namespace RaftAAALighting
             public float AppliedWetLevel;
             public float SkyExposure;
             public float NextShelterCheckTime;
+            public bool UsedHeightmap;
         }
 
         private static readonly int PropMetallic = Shader.PropertyToID("_Metallic");
@@ -241,7 +242,7 @@ namespace RaftAAALighting
                 _wasRainingWet = true;
                 _dryCursor = 0;
                 Vector3 camPos = cam != null ? cam.transform.position : Vector3.zero;
-                ProcessOutdoorWetnessBatch(40, curWet, now, camPos, cam != null);
+                ProcessOutdoorWetnessBatch(96, curWet, now, camPos, cam != null);
             }
             else if (_wasRainingWet)
             {

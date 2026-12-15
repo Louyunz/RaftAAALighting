@@ -367,8 +367,8 @@ namespace RaftAAALighting
                 new ConfigDescription("Global density multiplier for 3D Froxel atmospheric fog & sea mist.", new AcceptableValueRange<float>(0.1f, 2.5f)));
             FroxelPointLightHalo = config.Bind("8. Volumetric Clouds & Sun", "FroxelPointLightHalo", 1.0f,
                 new ConfigDescription("Volumetric light halo strength around Raft lanterns & torches in 3D Froxel fog.", new AcceptableValueRange<float>(0.0f, 2.5f)));
-            EnableDynamicSkyIBL = config.Bind("8. Volumetric Clouds & Sun", "EnableDynamicSkyIBL", true,
-                "Time-sliced 64x64 real-time Sky IBL Cubemap (1 face/0.16s) so wet decks, metal & glass reflect live sky & sunset colors.");
+            EnableDynamicSkyIBL = config.Bind("8. Volumetric Clouds & Sun", "EnableDynamicSkyIBL", false,
+                "Disabled by default (native Skybox ReflectionProbe provides flicker-free GGX pre-convolved reflections).");
 
             MigrateLegacyConfig();
             SaveNow();

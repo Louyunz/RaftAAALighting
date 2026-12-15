@@ -369,43 +369,10 @@ namespace RaftAAALighting
 
         private void TickDynamicSkyIBL(Camera mainCam)
         {
-            if (!_cfg.EnableDynamicSkyIBL.Value)
-            {
-                RestoreSkyIBL();
-                return;
-            }
-
-            if (!_iblCaptured)
-            {
-                _origReflectionMode = RenderSettings.defaultReflectionMode;
-                _origCustomReflection = RenderSettings.customReflection;
-                _iblCaptured = true;
-            }
-
-            float now = Time.unscaledTime;
-            if (now < _iblNextSliceTime) return;
-            _iblNextSliceTime = now + 0.16f; // Full 6-face sky IBL refresh every ~0.96s
-
-            EnsureSkyIBLResources();
-            if (_skyIblCam == null || _skyIblCubemap == null) return;
-
-            _skyIblCam.transform.position = mainCam.transform.position;
-            int faceMask = 1 << _iblNextFace;
-            _skyIblCam.RenderToCubemap(_skyIblCubemap, faceMask);
-            _iblNextFace = (_iblNextFace + 1) % 6;
-
-            if (!_iblActive && _iblNextFace == 0)
-            {
-                // Activate once all 6 faces have been rendered at least once (zero black-face flash!)
-                RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-                RenderSettings.customReflection = _skyIblCubemap;
-                _iblActive = true;
-            }
-            else if (_iblActive && RenderSettings.customReflection != _skyIblCubemap)
-            {
-                RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-                RenderSettings.customReflection = _skyIblCubemap;
-            }
+            // NOTE: Camera.RenderToCubemap(Cubemap, faceMask) produces an unconvolved cubemap without GGX mip prefiltering
+            // and conflicts with Raft's AzureSkyController/ReflectionProbe updates, causing specular materials (metal, wet decks)
+            // to flicker every slice update. Keep native pre-convolved Skybox reflections intact!
+            RestoreSkyIBL();
         }
 
         private void EnsureSkyIBLResources()

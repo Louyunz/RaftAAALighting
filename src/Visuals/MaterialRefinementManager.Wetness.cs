@@ -15,10 +15,11 @@ namespace RaftAAALighting
             const float dryOutDistSq = 48f * 48f;
 
             int shelterMask = LayerMasks.MASK_Block | LayerMasks.MASK_Obstruction;
-            int count = Mathf.Min(maxPerFrame, total);
+            int maxScan = Mathf.Min(total, 512);
+            int workDone = 0;
             int wetRunningDelta = 0;
 
-            for (int n = 0; n < count; n++)
+            for (int n = 0; n < maxScan && workDone < maxPerFrame; n++)
             {
                 if (_rendererKeys.Count == 0) break;
                 if (_wetCursor >= _rendererKeys.Count) _wetCursor = 0;
@@ -39,12 +40,14 @@ namespace RaftAAALighting
                     continue;
                 }
 
-                _wetCursor++;
-
                 if (!entry.Renderer.enabled || !entry.Renderer.gameObject.activeInHierarchy)
+                {
+                    _wetCursor++;
                     continue;
+                }
 
                 // Distance culling: never break batching with MaterialPropertyBlock on distant island/world objects!
+                // Note: skipped distant renderers do NOT consume workDone budget so nearby raft decks update in <0.2s!
                 if (hasCam)
                 {
                     float distSq = (entry.Renderer.bounds.center - camPos).sqrMagnitude;
@@ -56,16 +59,26 @@ namespace RaftAAALighting
                             entry.IsCurrentlyWet = false;
                             entry.AppliedWetLevel = 0f;
                             wetRunningDelta--;
+                            workDone++;
                         }
+                        _wetCursor++;
                         continue;
                     }
                 }
 
-                // Re-check smooth 0..1 sky exposure every ~3.5s (O(1) via shared furniture-aware Roof Heightmap!)
-                if (now >= entry.NextShelterCheckTime)
+                // Re-check smooth 0..1 sky exposure every ~1.2s, OR immediately if previously outside the heightmap
+                bool needShelterCheck = (now >= entry.NextShelterCheckTime) || !entry.UsedHeightmap;
+                if (needShelterCheck)
                 {
-                    entry.NextShelterCheckTime = now + 3.5f;
-                    entry.SkyExposure = EvaluateSkyExposure(entry.Renderer, shelterMask);
+                    bool usedHm;
+                    float exp = EvaluateSkyExposure(entry.Renderer, shelterMask, out usedHm);
+                    if (usedHm || now >= entry.NextShelterCheckTime)
+                    {
+                        entry.SkyExposure = exp;
+                        entry.UsedHeightmap = usedHm;
+                        entry.NextShelterCheckTime = now + (usedHm ? 1.2f : 0.6f);
+                    }
+                    workDone++;
                 }
 
                 // Quantize target wetness into 6 smooth steps (0.0, 0.2, 0.4, 0.6, 0.8, 1.0) so decks transition
@@ -77,13 +90,14 @@ namespace RaftAAALighting
                 {
                     if (!entry.IsCurrentlyWet || Mathf.Abs(targetWet - entry.AppliedWetLevel) >= 0.15f)
                     {
-                        // Respect 1 texture bake/frame budget
+                        // Respect 1 texture bake/frame budget — BREAK without advancing _wetCursor so this block
+                        // is baked immediately on the very next frame instead of waiting a full sweep!
                         if (entry.PrimaryMat.SmoothTexPropId != 0 &&
                             entry.PrimaryMat.OrigSmoothTex != null &&
                             !_texVariantCache.ContainsKey(entry.PrimaryMat.OrigSmoothTex.GetInstanceID()) &&
                             _bakesThisFrame >= 1)
                         {
-                            continue;
+                            break;
                         }
 
                         ApplyWetPropertyBlock(entry, targetWet);
@@ -93,6 +107,7 @@ namespace RaftAAALighting
                             wetRunningDelta++;
                         }
                         entry.AppliedWetLevel = targetWet;
+                        workDone++;
                     }
                 }
                 else
@@ -104,8 +119,11 @@ namespace RaftAAALighting
                         entry.IsCurrentlyWet = false;
                         entry.AppliedWetLevel = 0f;
                         wetRunningDelta--;
+                        workDone++;
                     }
                 }
+
+                _wetCursor++;
             }
 
             WetOutdoorRendererCount = Mathf.Max(0, WetOutdoorRendererCount + wetRunningDelta);
@@ -146,9 +164,10 @@ namespace RaftAAALighting
         /// - Ignores placeable furniture/props so wooden decks under chests/tables/grills still get wet!
         /// - Feathers smoothly across open roof eaves & doorways while keeping closed rooms 100% dry.
         /// </summary>
-        private float EvaluateSkyExposure(Renderer r, int shelterMask)
+        private float EvaluateSkyExposure(Renderer r, int shelterMask, out bool usedHeightmap)
         {
             Bounds b = r.bounds;
+            usedHeightmap = false;
 
             if (_rainOcclusion != null)
             {
@@ -156,6 +175,7 @@ namespace RaftAAALighting
                 bool centerExposed;
                 if (_rainOcclusion.TrySampleSkyExposure(b.center, b.max.y, out exposure, out centerExposed))
                 {
+                    usedHeightmap = true;
                     if (exposure <= 0.01f) return 0f;
                     // For floors, foundations, roofs, and furniture (<= 1.25m tall), the heightmap exposure is exact!
                     if (b.size.y <= 1.25f) return exposure;
@@ -167,12 +187,19 @@ namespace RaftAAALighting
                 }
             }
 
-            // Fallback (outside 36m roof heightmap): furniture-aware upward raycast
-            Vector3 topOrigin = new Vector3(b.center.x, b.max.y + 0.12f, b.center.z);
-            if (HasOverheadStructuralHit(topOrigin, r.transform, shelterMask))
+            // Fallback (outside 36m roof heightmap): long-range 64m wave-aligned upward raycast (catches tall domes & multi-story roofs!)
+            Vector3 upDir = Vector3.up;
+            GameManager gm = SingletonGeneric<GameManager>.Singleton;
+            if (gm != null && gm.lockedPivot != null)
+            {
+                upDir = gm.lockedPivot.up;
+            }
+
+            Vector3 topOrigin = b.center + upDir * (b.extents.y + 0.12f);
+            if (HasOverheadStructuralHit(topOrigin, r.transform, shelterMask, upDir))
                 return 0f;
 
-            if (b.size.y > 1.25f && HasOverheadStructuralHit(b.center, r.transform, shelterMask))
+            if (b.size.y > 1.25f && HasOverheadStructuralHit(b.center, r.transform, shelterMask, upDir))
                 return 0f;
 
             return 1f;
@@ -180,7 +207,12 @@ namespace RaftAAALighting
 
         private bool HasOverheadStructuralHit(Vector3 origin, Transform selfTransform, int shelterMask)
         {
-            int hits = Physics.RaycastNonAlloc(origin, Vector3.up, _upRayHits, 16f, shelterMask, QueryTriggerInteraction.Ignore);
+            return HasOverheadStructuralHit(origin, selfTransform, shelterMask, Vector3.up);
+        }
+
+        private bool HasOverheadStructuralHit(Vector3 origin, Transform selfTransform, int shelterMask, Vector3 upDir)
+        {
+            int hits = Physics.RaycastNonAlloc(origin, upDir, _upRayHits, 64f, shelterMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hits; i++)
             {
                 Collider col = _upRayHits[i].collider;
