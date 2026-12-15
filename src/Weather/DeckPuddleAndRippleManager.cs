@@ -324,7 +324,7 @@ namespace RaftAAALighting
             for (int i = 0; i < _deckSamples.Count && quadCount < MaxPuddleQuads; i++)
             {
                 RainOcclusionManager.DeckSample s = _deckSamples[i];
-                if (s.SkyExposure < 0.45f) continue;
+                if (s.SkyExposure < 0.28f) continue;
 
                 float cluster = SmoothClusterNoise(s.CellX * 0.42f, s.CellZ * 0.42f);
                 if (cluster >= threshold)
@@ -336,7 +336,7 @@ namespace RaftAAALighting
                 float dz = s.LocalZ - camAnchor.z;
                 float dist = Mathf.Sqrt(dx * dx + dz * dz);
                 float distFade = 1f - SmoothRange(PuddleFadeStartMeters, PuddleRadiusMeters, dist);
-                float eaveFade = SmoothRange(0.45f, 0.92f, s.SkyExposure);
+                float eaveFade = SmoothRange(0.28f, 0.96f, s.SkyExposure);
                 float scaleFade = distFade * eaveFade;
                 if (scaleFade < 0.04f) continue;
 

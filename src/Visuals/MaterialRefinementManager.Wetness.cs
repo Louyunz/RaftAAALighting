@@ -241,9 +241,9 @@ namespace RaftAAALighting
                 if (variant != null)
                 {
                     Texture chosenTex;
-                    if (wet >= 0.65f && variant.WetTex != null)
+                    if (wet >= 0.72f && variant.WetTex != null)
                         chosenTex = variant.WetTex;
-                    else if (wet >= 0.28f && variant.DampTex != null)
+                    else if (wet >= 0.16f && variant.DampTex != null)
                         chosenTex = variant.DampTex;
                     else
                         chosenTex = tm.OrigSmoothTex;
@@ -252,8 +252,9 @@ namespace RaftAAALighting
                 }
             }
 
+            // Smooth Hermite curve softens the jump between dry planks and damp/soaked border planks
+            float smoothWet = wet * wet * (3f - 2f * wet);
             float bumpBoost = _cfg.MaterialBumpBoost.Value;
-            float glossBoost = _cfg.MaterialGlossinessBoost.Value;
 
             for (int i = 0; i < tm.FloatProps.Count; i++)
             {
@@ -263,27 +264,27 @@ namespace RaftAAALighting
                     case FloatPropKind.Smoothness01:
                         {
                             float dryVal = tm.Mat.GetFloat(p.PropId);
-                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, 0.97f, wet));
+                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, 0.96f, smoothWet));
                         }
                         break;
                     case FloatPropKind.SmoothnessMultiplier:
                         {
                             float dryVal = tm.Mat.GetFloat(p.PropId);
-                            float wetVal = Mathf.Clamp(p.OrigValue * 3.8f, 1.8f, 4.0f);
-                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, wetVal, wet));
+                            float wetVal = Mathf.Clamp(p.OrigValue * 3.6f, 1.8f, 3.8f);
+                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, wetVal, smoothWet));
                         }
                         break;
                     case FloatPropKind.SmoothnessAdd:
                         {
                             float dryVal = tm.Mat.GetFloat(p.PropId);
-                            float wetVal = Mathf.Clamp(p.OrigValue + 0.85f, 0f, 0.98f);
-                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, wetVal, wet));
+                            float wetVal = Mathf.Clamp(p.OrigValue + 0.82f, 0f, 0.96f);
+                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, wetVal, smoothWet));
                         }
                         break;
                     case FloatPropKind.Roughness01:
                         {
                             float dryVal = tm.Mat.GetFloat(p.PropId);
-                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, 0.04f, wet));
+                            _mpb.SetFloat(p.PropId, Mathf.Lerp(dryVal, 0.05f, smoothWet));
                         }
                         break;
                     case FloatPropKind.BumpScale:
@@ -291,7 +292,7 @@ namespace RaftAAALighting
                         {
                             float catMul = tm.Category == SurfaceCategory.Stone ? 1.20f : 1.05f;
                             float dryBump = Mathf.Clamp(p.OrigValue * bumpBoost * catMul, 0.1f, 3.0f);
-                            _mpb.SetFloat(p.PropId, Mathf.Clamp(dryBump * (1f + wet * 0.25f), 0.1f, 3.0f));
+                            _mpb.SetFloat(p.PropId, Mathf.Clamp(dryBump * (1f + smoothWet * 0.25f), 0.1f, 3.0f));
                         }
                         break;
                 }
@@ -299,7 +300,7 @@ namespace RaftAAALighting
 
             if (tm.HasColor)
             {
-                float darken = tm.Category == SurfaceCategory.Metal ? (1f - wet * 0.10f) : (1f - wet * 0.24f);
+                float darken = tm.Category == SurfaceCategory.Metal ? (1f - smoothWet * 0.10f) : (1f - smoothWet * 0.22f);
                 Color c = tm.OrigColor;
                 _mpb.SetColor(PropColor, new Color(c.r * darken, c.g * darken, c.b * darken, c.a));
             }

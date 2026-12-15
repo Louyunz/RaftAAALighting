@@ -70,23 +70,28 @@ namespace RaftAAALighting
             float centerRoofY = _roofY[centerSlot];
             centerExposed = (centerRoofY <= NoRoofSentinel + 1f) || (centerRoofY <= topThreshold);
 
-            // Sample 8 surrounding cells (0.75m radius) to compute smooth spatial dry->wet feathering near roof edges
+            // Sample 5x5 surrounding cells (1.50m radius = spans full adjacent 1.5m Raft planks!)
+            // with smooth Gaussian weights so dry->damp->wet transitions feather softly across roof eaves & stairwells.
             float neighborOpenWeight = 0f;
             float neighborTotalWeight = 0f;
             Vector3 openDirAnchor = Vector3.zero;
 
-            for (int dz = -1; dz <= 1; dz++)
+            for (int dz = -2; dz <= 2; dz++)
             {
                 int nz = cz + dz;
                 int gz = ModGrid(nz);
-                for (int dx = -1; dx <= 1; dx++)
+                for (int dx = -2; dx <= 2; dx++)
                 {
                     if (dx == 0 && dz == 0) continue;
+                    int d2 = dx * dx + dz * dz;
+                    if (d2 > 5) continue; // Circular 5x5 kernel (skip far corners)
+
                     int nx = cx + dx;
                     int slot = ModGrid(nx) * GridSize + gz;
                     if (_keyX[slot] != nx || _keyZ[slot] != nz) continue;
 
-                    float w = (dx == 0 || dz == 0) ? 1.0f : 0.6f;
+                    // Smooth Gaussian kernel: dist 1 -> 0.68, dist sqrt(2) -> 0.46, dist 2 -> 0.21, dist sqrt(5) -> 0.14
+                    float w = Mathf.Exp(-d2 * 0.385f);
                     neighborTotalWeight += w;
 
                     float nRoof = _roofY[slot];
@@ -104,21 +109,21 @@ namespace RaftAAALighting
 
             if (centerExposed)
             {
-                // Open-sky surface: feather slightly from 0.62 right next to an overhang up to 1.00 fully exposed
-                exposure = Mathf.Lerp(0.62f, 1.0f, neighborRatio);
+                // Open-sky surface: softly ramp from 0.42 right inside a tight stairwell/eave up to 1.00 fully exposed
+                exposure = Mathf.Lerp(0.42f, 1.0f, neighborRatio);
                 return true;
             }
 
             // Center is under a roof!
-            // If all neighbors are also under roof, it's deep indoors -> 100% DRY (zero raycasts)
-            if (neighborRatio < 0.05f)
+            // If all 5x5 neighbors are also under roof, it's deep indoors -> 100% DRY (zero raycasts)
+            if (neighborRatio < 0.04f)
             {
                 exposure = 0f;
                 return true;
             }
 
-            // Center is right along a roof boundary (porch overhang / doorway / closed exterior wall).
-            // Cast ONE short horizontal probe toward the open-sky direction to check if a closed wall blocks rain mist!
+            // Center is within 1.5m of an open roof boundary / stairwell / doorway.
+            // Cast ONE short horizontal probe toward the open-sky direction to check if a closed solid wall blocks rain mist!
             if (openDirAnchor.sqrMagnitude > 0.001f)
             {
                 Vector3 dirLocal = openDirAnchor.normalized;
@@ -127,7 +132,7 @@ namespace RaftAAALighting
                     : dirLocal;
                 Vector3 probeOrigin = new Vector3(worldCenter.x, worldTopY + 0.55f, worldCenter.z);
 
-                if (Physics.Raycast(probeOrigin, dirWorld, 0.90f, LayerMasks.MASK_Block | LayerMasks.MASK_Obstruction, QueryTriggerInteraction.Ignore))
+                if (Physics.Raycast(probeOrigin, dirWorld, 1.45f, LayerMasks.MASK_Block | LayerMasks.MASK_Obstruction, QueryTriggerInteraction.Ignore))
                 {
                     // Closed solid wall between this indoor floor and the outdoor rain -> keep 100% DRY!
                     exposure = 0f;
@@ -135,8 +140,8 @@ namespace RaftAAALighting
                 }
             }
 
-            // Open porch / roof eaves / doorway with no wall blocking -> subtle damp wind-mist transition (0.18..0.46)!
-            exposure = Mathf.Clamp(neighborRatio * 0.52f, 0.16f, 0.46f);
+            // Open porch / stairwell border / roof eaves with no blocking wall -> soft misty damp feathering (0.08..0.52)
+            exposure = Mathf.Clamp(neighborRatio * 0.68f, 0.08f, 0.52f);
             return true;
         }
 
