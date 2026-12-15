@@ -144,7 +144,7 @@ namespace RaftAAALighting
                 "Enable stable dynamic point/spot light shadows to fix lights bleeding through walls.");
             EnableCachedShadowMaps = config.Bind("1. Wall Light-Leak Fix", "EnableCachedShadowMaps", true,
                 "Route B: Cache Raft local-space shadow cubemaps (0 Pass/frame in steady state, wave-invariant!) for lights outside the real-time radius.");
-            RealtimeShadowRadius = config.Bind("1. Wall Light-Leak Fix", "RealtimeShadowRadius", 8.0f,
+            RealtimeShadowRadius = config.Bind("1. Wall Light-Leak Fix", "RealtimeShadowRadius", 2.5f,
                 new ConfigDescription("Radius (m) around the player where Raft point lights use live real-time dynamic shadows (0 = all cached except door/chest animations).", new AcceptableValueRange<float>(0f, 35f)));
             RealtimeCacheTransitionWidth = config.Bind("1. Wall Light-Leak Fix", "RealtimeCacheTransitionWidth", 3.5f,
                 new ConfigDescription("Crossfade band width (m) between real-time dynamic shadows and cached shadow cubemaps for seamless zero-pop transitions.", new AcceptableValueRange<float>(0f, 10f)));
@@ -340,6 +340,14 @@ namespace RaftAAALighting
                 }
                 ConfigSchemaVersion.Value = 6;
             }
+            if (ConfigSchemaVersion.Value < 7)
+            {
+                if (Mathf.Abs(RealtimeShadowRadius.Value - 8.0f) < 0.05f && ActivePreset.Value != QualityPreset.Vanilla)
+                {
+                    RealtimeShadowRadius.Value = 2.5f;
+                }
+                ConfigSchemaVersion.Value = 7;
+            }
 
             SaveNow();
         }
@@ -383,7 +391,7 @@ namespace RaftAAALighting
                 case QualityPreset.Performance:
                     EnableLightLeakFix.Value = true;
                     EnableCachedShadowMaps.Value = true;
-                    RealtimeShadowRadius.Value = 5.0f;
+                    RealtimeShadowRadius.Value = 1.5f;
                     RealtimeCacheTransitionWidth.Value = 2.5f;
                     MaxRealtimeShadowLights.Value = 4;
                     MaxCachedShadowLights.Value = 64;
@@ -443,7 +451,7 @@ namespace RaftAAALighting
                 case QualityPreset.Balanced:
                     EnableLightLeakFix.Value = true;
                     EnableCachedShadowMaps.Value = true;
-                    RealtimeShadowRadius.Value = 8.0f;
+                    RealtimeShadowRadius.Value = 2.5f;
                     RealtimeCacheTransitionWidth.Value = 3.5f;
                     MaxRealtimeShadowLights.Value = 8;
                     MaxCachedShadowLights.Value = 80;
@@ -505,7 +513,7 @@ namespace RaftAAALighting
                 case QualityPreset.AAAUltra:
                     EnableLightLeakFix.Value = true;
                     EnableCachedShadowMaps.Value = true;
-                    RealtimeShadowRadius.Value = 12.0f;
+                    RealtimeShadowRadius.Value = 5.0f;
                     RealtimeCacheTransitionWidth.Value = 4.5f;
                     MaxRealtimeShadowLights.Value = 12;
                     MaxCachedShadowLights.Value = 96;
@@ -600,6 +608,14 @@ namespace RaftAAALighting
                     MaxCachedShadowLights.Value = ActivePreset.Value == QualityPreset.Performance ? 64 : (ActivePreset.Value == QualityPreset.AAAUltra ? 96 : 80);
                 }
                 ConfigSchemaVersion.Value = 6;
+            }
+            if (ConfigSchemaVersion.Value < 7)
+            {
+                if (Mathf.Abs(RealtimeShadowRadius.Value - 8.0f) < 0.05f && ActivePreset.Value != QualityPreset.Vanilla)
+                {
+                    RealtimeShadowRadius.Value = 2.5f;
+                }
+                ConfigSchemaVersion.Value = 7;
             }
 
             SaveNow();
