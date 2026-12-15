@@ -355,9 +355,6 @@ Shader "RaftAAA/VolumetricClouds"
             sampleUV = saturate(targetHalfCoord * _CloudHalfResSize.zw);
         }
 
-        float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, sampleUV);
-        float lin01 = Linear01Depth(rawDepth);
-
         float3 ro = _CloudCamPos.xyz;
         float3 rd = GetWorldRayDir(sampleUV);
 
@@ -389,18 +386,11 @@ Shader "RaftAAA/VolumetricClouds"
             tEnd   = min((altMax - ro.y) / rdFlat.y, maxDist);
         }
 
-        // Early-out if opaque scene geometry (raft, island, cliff) is in front of cloud layer
+        // NOTE: Do NOT early-out/punch transparent (0,0,0,1) holes for foreground raft/island geometry in low-res/quarter-res raymarch!
+        // Punching foreground holes into the 1/4-res checkerboard RT leaks bright sky color (transmittance=1) via bilinear filtering
+        // and temporal neighborhood clamping, creating wide glowing halos around railings/roofs against dark storm clouds.
+        // Pass 1 (fragComposite) performs exact full-resolution per-pixel depth masking for razor-sharp silhouettes.
         bool occludedByScene = false;
-        if (lin01 < 0.9985)
-        {
-            float eyeZ = LinearEyeDepth(rawDepth);
-            float cosView = max(dot(rd, _CloudCamForward.xyz), 0.15);
-            float sceneDist = eyeZ / cosView;
-            if (sceneDist <= tStart)
-                return half4(0.0, 0.0, 0.0, 1.0);
-            tEnd = min(tEnd, sceneDist);
-            occludedByScene = true;
-        }
 
         float3 lightDir = normalize(_CloudLightDir.xyz);
         float cosTheta = dot(rd, lightDir);
