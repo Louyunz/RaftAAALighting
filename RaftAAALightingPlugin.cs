@@ -12,7 +12,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "5.0.3";
+        public const string PluginVersion = "5.0.4";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
@@ -185,10 +185,7 @@ namespace RaftAAALighting
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null && __instance != null)
             {
-                Vector3 pos = __instance.transform.position;
-                inst.Shadows.InvalidateCachedShadowsNear(pos, 2.5f);
-                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.30f);
-                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.75f);
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
             }
         }
 
@@ -199,10 +196,7 @@ namespace RaftAAALighting
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null && __instance != null)
             {
-                Vector3 pos = __instance.transform.position;
-                inst.Shadows.InvalidateCachedShadowsNear(pos, 2.5f);
-                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.30f);
-                inst.Shadows.ScheduleDelayedInvalidateCachedShadowsNear(pos, 2.5f, 0.75f);
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
             }
         }
 
@@ -212,7 +206,62 @@ namespace RaftAAALighting
         {
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Shadows != null && __instance != null)
-                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.0f);
+                inst.Shadows.InvalidateCachedShadowsNear(__instance.transform.position, 2.5f);
+        }
+
+        [HarmonyPatch(typeof(Storage_Small), "Open")]
+        [HarmonyPostfix]
+        private static void Storage_Open_Postfix(Storage_Small __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+            {
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
+            }
+        }
+
+        [HarmonyPatch(typeof(Storage_Small), "Close")]
+        [HarmonyPostfix]
+        private static void Storage_Close_Postfix(Storage_Small __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+            {
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
+            }
+        }
+
+        [HarmonyPatch(typeof(Sail), "Open")]
+        [HarmonyPostfix]
+        private static void Sail_Open_Postfix(Sail __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+            {
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 4.0f, 1.00f);
+            }
+        }
+
+        [HarmonyPatch(typeof(Sail), "Close")]
+        [HarmonyPostfix]
+        private static void Sail_Close_Postfix(Sail __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+            {
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 4.0f, 1.00f);
+            }
+        }
+
+        [HarmonyPatch(typeof(Sail), "Rotate")]
+        [HarmonyPostfix]
+        private static void Sail_Rotate_Postfix(Sail __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Shadows != null && __instance != null)
+            {
+                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 4.0f, 0.65f);
+            }
         }
 
         [HarmonyPatch(typeof(LightSingularityManager), "OnBlockIsCreated")]

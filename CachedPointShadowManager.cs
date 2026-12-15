@@ -51,6 +51,7 @@ namespace RaftAAALighting
             public Vector3 LastBakedLocalPos;
             public float LastBakedRange;
             public int NextFaceToBake; // 0..5 = needs bake, 6 = clean
+            public bool NeedsAtomicFullBake; // True when light moved/resized/pooled -> bake all 6 faces together so zero half-stale faces!
             public bool HasFullBake;
             public bool ActiveThisFrame;
             public bool HandedOffToCache;
@@ -95,6 +96,7 @@ namespace RaftAAALighting
         public int ActiveCachedLightCount { get; private set; }
         public int TotalBakedCubemaps { get { return _slots.Count; } }
         public int LastFrameBakedFaces { get; private set; }
+        public bool JustCompletedWarmup { get; private set; }
 
         public CachedPointShadowManager(ModConfig cfg)
         {
@@ -202,6 +204,7 @@ namespace RaftAAALighting
             _bakeLayerMask = 0;
             ActiveCachedLightCount = 0;
             LastFrameBakedFaces = 0;
+            JustCompletedWarmup = false;
         }
 
         public void Dispose()
@@ -265,6 +268,7 @@ namespace RaftAAALighting
                     CubeRT = cube,
                     MPB = new MaterialPropertyBlock(),
                     NextFaceToBake = 0,
+                    NeedsAtomicFullBake = true,
                     HasFullBake = false,
                     ActiveThisFrame = true,
                     ShadowStrength = shadowStrength
@@ -273,18 +277,37 @@ namespace RaftAAALighting
                 _slotKeys.Add(id);
             }
 
+            // Detect DX11 RenderTexture loss (e.g. Alt-Tab / resolution change)
+            if (slot.CubeRT != null && !slot.CubeRT.IsCreated())
+            {
+                slot.CubeRT.Create();
+                slot.HasFullBake = false;
+                slot.NeedsAtomicFullBake = true;
+                slot.NextFaceToBake = 0;
+            }
+
             slot.Light = light;
             slot.ActiveThisFrame = true;
             slot.ShadowStrength = shadowStrength;
 
-            // Detect if LightSingularity moved or changed range -> trigger incremental re-bake
+            // Detect if LightSingularity moved (e.g. pooled LightSingularity reused at a new lantern, or merged)
+            // or changed range significantly.
+            // CRITICAL: Only trigger when NOT already mid-bake (NextFaceToBake >= 6), otherwise partial 2-face rebakes
+            // would reset NextFaceToBake back to 0 every frame forever (infinite loop + faces 2..5 permanently stale!).
             Transform anchor = ResolveAnchor();
             Vector3 localPos = anchor != null ? anchor.InverseTransformPoint(light.transform.position) : light.transform.position;
-            if (slot.HasFullBake)
+            if (slot.HasFullBake && slot.NextFaceToBake >= 6)
             {
-                if ((localPos - slot.LastBakedLocalPos).sqrMagnitude > (0.06f * 0.06f) ||
-                    Mathf.Abs(light.range - slot.LastBakedRange) > 0.15f)
+                float posSq = (localPos - slot.LastBakedLocalPos).sqrMagnitude;
+                float rangeDiff = Mathf.Abs(light.range - slot.LastBakedRange);
+                if (posSq > (0.06f * 0.06f) || rangeDiff > 0.25f)
                 {
+                    // Atomic 6-face rebake while keeping native light alive for 1 frame if moved far (zero stale faces!)
+                    if (posSq > (0.20f * 0.20f))
+                    {
+                        slot.HasFullBake = false;
+                    }
+                    slot.NeedsAtomicFullBake = true;
                     slot.NextFaceToBake = 0;
                 }
             }
@@ -315,6 +338,22 @@ namespace RaftAAALighting
         }
 
         /// <summary>
+        /// Forces a clean atomic 6-face rebake for this light before handing back from temporary real-time mode
+        /// (e.g. right when a door/chest/sail animation finishes), keeping native real-time lighting alive during the 1 bake frame.
+        /// </summary>
+        public void MarkLightNeedsFreshBake(Light light)
+        {
+            if (light == null) return;
+            CachedSlot slot;
+            if (_slots.TryGetValue(light.GetInstanceID(), out slot))
+            {
+                slot.HasFullBake = false;
+                slot.NeedsAtomicFullBake = true;
+                slot.NextFaceToBake = 0;
+            }
+        }
+
+        /// <summary>
         /// Invalidates cached cubemaps whose illumination volume overlaps a changed block or opened/closed door.
         /// </summary>
         public void InvalidateNearWorldPoint(Vector3 worldPos, float extraRadius = 2.0f)
@@ -326,6 +365,7 @@ namespace RaftAAALighting
                 float r = slot.Light.range + extraRadius;
                 if ((slot.Light.transform.position - worldPos).sqrMagnitude <= r * r)
                 {
+                    slot.NeedsAtomicFullBake = true;
                     slot.NextFaceToBake = 0;
                 }
             }
@@ -367,6 +407,7 @@ namespace RaftAAALighting
         public void RenderAndCommit(Camera mainCam)
         {
             LastFrameBakedFaces = 0;
+            JustCompletedWarmup = false;
 
             if (!IsAvailable || mainCam == null ||
                 !_cfg.EnableLightLeakFix.Value ||
@@ -471,16 +512,17 @@ namespace RaftAAALighting
 
         private void BakeDirtyFaces(Transform anchor)
         {
-            // Count whether any active slot needs initial warmup vs incremental rebake
-            bool anyUnbaked = false;
+            // Find whether any active slot needs baking; prefer atomic 6-face bakes (1 light/frame max) so a single
+            // cubemap NEVER splits stale & fresh faces across frames!
             bool anyDirty = false;
+            bool anyAtomic = false;
             for (int i = 0; i < _slotKeys.Count; i++)
             {
                 CachedSlot s;
                 if (_slots.TryGetValue(_slotKeys[i], out s) && s.ActiveThisFrame && s.NextFaceToBake < 6)
                 {
                     anyDirty = true;
-                    if (!s.HasFullBake) anyUnbaked = true;
+                    if (!s.HasFullBake || s.NeedsAtomicFullBake) anyAtomic = true;
                 }
             }
             if (!anyDirty) return;
@@ -488,49 +530,61 @@ namespace RaftAAALighting
             EnsureBakeCamera();
             if (_bakeCam == null || _scratchFaceRT == null) return;
 
-            // Warmup: bake 6 faces/frame (1 full light/frame); Steady-state rebake (block/door changed): 2 faces/frame
-            int faceBudget = anyUnbaked ? 6 : 2;
+            // Bake at most 1 full light (6 faces) per frame when warming up or atomic-rebaking, or 2 faces for background bulk refresh
+            int faceBudget = anyAtomic ? 6 : 2;
             int facesBaked = 0;
 
             Quaternion anchorRot = anchor != null ? anchor.rotation : Quaternion.identity;
             float nearPlane = Mathf.Clamp(_cfg.PointShadowNearPlane.Value, 0.08f, 0.40f);
 
-            // Temporarily hide clutter/lantern-housing renderers (which have ShadowCastingMode.Off for native lights,
-            // but Camera.RenderWithShader ignores ShadowCastingMode!) so lamp cages never self-shadow cached lights!
-            _temporarilyDisabled.Clear();
+            // Collect clutter/lantern-housing renderers once, then ONLY toggle those spatially inside each baked light's
+            // range (avoids disabling/re-enabling 350+ distant renderers in Unity's C++ culling tree every bake frame!).
+            _bakeExcludedScratch.Clear();
             if (_bakeExcludedCollector != null)
             {
-                _bakeExcludedScratch.Clear();
                 _bakeExcludedCollector(_bakeExcludedScratch);
+            }
+
+            for (int i = 0; i < _slotKeys.Count && facesBaked < faceBudget; i++)
+            {
+                CachedSlot slot;
+                if (!_slots.TryGetValue(_slotKeys[i], out slot)) continue;
+                if (!slot.ActiveThisFrame || slot.NextFaceToBake >= 6 || slot.Light == null || slot.CubeRT == null) continue;
+
+                Light l = slot.Light;
+                if (!l.gameObject.activeInHierarchy || l.range <= 0.1f) continue;
+
+                // For atomic 6-face slots, don't start mid-frame if remaining budget < 6 (wait until next frame's clean 6 budget)
+                bool isAtomicSlot = !slot.HasFullBake || slot.NeedsAtomicFullBake;
+                if (isAtomicSlot && facesBaked > 0) break;
+
+                Vector3 lightWorldPos = l.transform.position;
+                float range = l.range;
+                float cullRadiusSq = (range + 1.5f) * (range + 1.5f);
+
+                _temporarilyDisabled.Clear();
                 for (int r = 0; r < _bakeExcludedScratch.Count; r++)
                 {
                     Renderer ren = _bakeExcludedScratch[r];
-                    if (ren != null && ren.enabled)
+                    if (ren == null || !ren.enabled) continue;
+                    // Fast spatial filter: only hide clutter/lamp housings that could actually enter this light's frustum!
+                    if ((ren.bounds.center - lightWorldPos).sqrMagnitude <= cullRadiusSq ||
+                        ren.bounds.Contains(lightWorldPos))
                     {
                         ren.enabled = false;
                         _temporarilyDisabled.Add(ren);
                     }
                 }
-            }
 
-            try
-            {
-                for (int i = 0; i < _slotKeys.Count && facesBaked < faceBudget; i++)
+                try
                 {
-                    CachedSlot slot;
-                    if (!_slots.TryGetValue(_slotKeys[i], out slot)) continue;
-                    if (!slot.ActiveThisFrame || slot.NextFaceToBake >= 6 || slot.Light == null || slot.CubeRT == null) continue;
-
-                    Light l = slot.Light;
-                    if (!l.gameObject.activeInHierarchy || l.range <= 0.1f) continue;
-
-                    Vector3 lightWorldPos = l.transform.position;
-                    float range = l.range;
                     _bakeCam.nearClipPlane = Mathf.Min(nearPlane, range * 0.25f);
                     _bakeCam.farClipPlane = range;
                     Shader.SetGlobalVector(PropBakeLightPos, new Vector4(lightWorldPos.x, lightWorldPos.y, lightWorldPos.z, 1f / range));
 
-                    while (slot.NextFaceToBake < 6 && facesBaked < faceBudget)
+                    int slotBudget = isAtomicSlot ? 6 : (faceBudget - facesBaked);
+                    int bakedForSlot = 0;
+                    while (slot.NextFaceToBake < 6 && bakedForSlot < slotBudget)
                     {
                         int face = slot.NextFaceToBake;
                         _bakeCam.transform.position = lightWorldPos;
@@ -539,25 +593,29 @@ namespace RaftAAALighting
                         Graphics.CopyTexture(_scratchFaceRT, 0, 0, slot.CubeRT, face, 0);
 
                         slot.NextFaceToBake++;
+                        bakedForSlot++;
                         facesBaked++;
                     }
 
                     if (slot.NextFaceToBake >= 6)
                     {
+                        bool wasWarming = !slot.HasFullBake;
                         slot.HasFullBake = true;
+                        slot.NeedsAtomicFullBake = false;
                         slot.LastBakedLocalPos = anchor != null ? anchor.InverseTransformPoint(lightWorldPos) : lightWorldPos;
                         slot.LastBakedRange = range;
+                        if (wasWarming) JustCompletedWarmup = true;
                     }
                 }
-            }
-            finally
-            {
-                for (int r = 0; r < _temporarilyDisabled.Count; r++)
+                finally
                 {
-                    Renderer ren = _temporarilyDisabled[r];
-                    if (ren != null) ren.enabled = true;
+                    for (int r = 0; r < _temporarilyDisabled.Count; r++)
+                    {
+                        Renderer ren = _temporarilyDisabled[r];
+                        if (ren != null) ren.enabled = true;
+                    }
+                    _temporarilyDisabled.Clear();
                 }
-                _temporarilyDisabled.Clear();
             }
 
             LastFrameBakedFaces = facesBaked;

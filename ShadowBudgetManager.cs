@@ -42,6 +42,7 @@ namespace RaftAAALighting
             public bool IsRealtimeTier;
             public float HoldUntilTime;
             public float RealtimeHoldUntilTime;
+            public float TempRealtimeUntilTime; // Temporary smooth real-time shadow while a nearby door/chest/sail animates!
             public bool FarHardTierActive;
             public bool FarLowResTierActive;
 
@@ -158,6 +159,34 @@ namespace RaftAAALighting
         public void ScheduleDelayedInvalidateCachedShadowsNear(Vector3 worldPos, float extraRadius, float delaySeconds)
         {
             if (_cachedShadows != null) _cachedShadows.ScheduleDelayedInvalidateNear(worldPos, extraRadius, delaySeconds);
+        }
+
+        /// <summary>
+        /// Temporarily promotes cached lights near an animating door/chest/locker/fridge/sail to smooth real-time shadows
+        /// for `durationSeconds`, then automatically bakes the final pose cleanly and hands back to 0-Pass cache!
+        /// </summary>
+        public void PromoteRealtimeForAnimationNear(Vector3 worldPos, float extraRadius = 2.0f, float durationSeconds = 0.85f)
+        {
+            float until = Time.unscaledTime + Mathf.Max(0.25f, durationSeconds);
+            bool anyPromoted = false;
+            foreach (var kv in _lights)
+            {
+                TrackedLight entry = kv.Value;
+                if (entry == null || entry.Light == null) continue;
+                float r = entry.Light.range + extraRadius;
+                if ((entry.Light.transform.position - worldPos).sqrMagnitude <= r * r)
+                {
+                    if (until > entry.TempRealtimeUntilTime)
+                    {
+                        entry.TempRealtimeUntilTime = until;
+                    }
+                    anyPromoted = true;
+                }
+            }
+            if (anyPromoted)
+            {
+                _scheduleDirty = true;
+            }
         }
 
         public void InvalidateAllCachedShadows()
@@ -452,9 +481,9 @@ namespace RaftAAALighting
 
             // Bake dirty cubemap faces (0 faces/frame in steady state!) and update CameraEvent.AfterLighting CommandBuffer
             _cachedShadows.RenderAndCommit(cam);
-            if (_cachedShadows.LastFrameBakedFaces > 0)
+            if (_cachedShadows.JustCompletedWarmup)
             {
-                // Re-run scheduling next frame so freshly baked lights hand off immediately with zero delay
+                // Re-run scheduling next frame ONLY when a warming-up light completed all 6 faces (never during partial rebakes!)
                 _scheduleDirty = true;
             }
         }
@@ -591,6 +620,8 @@ namespace RaftAAALighting
                     // CPU Shadow-Pass Draw-Call Optimization:
                     // Disable shadow casting on tiny clutter (pipes, crops, rugs, paintings, mugs, wires, lamps)
                     // so they aren't submitted 50+ times/frame into point-light cubemap shadow passes.
+                    bool isLightFixture = block.GetComponentInChildren<LightSingularityExternal>(true) != null ||
+                                          block.GetComponentInChildren<Light>(true) != null;
                     _mrScratch.Clear();
                     block.GetComponentsInChildren<MeshRenderer>(false, _mrScratch);
                     for (int i = 0; i < _mrScratch.Count; i++)
@@ -601,9 +632,11 @@ namespace RaftAAALighting
                         if (_modifiedRenderers.ContainsKey(id)) continue;
 
                         ShadowCastingMode mode = mr.shadowCastingMode;
-                        if (mode == ShadowCastingMode.Off) continue;
+                        // For light fixtures (lanterns/lamps/torches), ALWAYS record even if already ShadowCastingMode.Off,
+                        // so CachedPointShadowManager excludes their housing/glass during Camera.RenderWithShader bakes!
+                        if (mode == ShadowCastingMode.Off && !isLightFixture) continue;
 
-                        // Safety size check: never strip shadows from unexpectedly large meshes (> 1.4m) unless it's a pipe/crop/lamp/rug/net
+                        // Safety size check: never strip shadows from unexpectedly large meshes (> 0.85m) unless always clutter
                         if (!IsAlwaysClutterBlock(block) && mr.bounds.size.magnitude > 0.85f)
                             continue;
 
@@ -613,13 +646,14 @@ namespace RaftAAALighting
                             OriginalMode = mode,
                             IsClutterCulled = true
                         };
-                        mr.shadowCastingMode = ShadowCastingMode.Off;
-                        CulledClutterShadowCount++;
+                        if (mode != ShadowCastingMode.Off)
+                        {
+                            mr.shadowCastingMode = ShadowCastingMode.Off;
+                            CulledClutterShadowCount++;
+                        }
                     }
                     // If a light fixture/lantern housing was just clutter-culled after initial bake, rebake nearby cached lights
-                    if (_cachedShadows != null &&
-                        (block.GetComponentInChildren<LightSingularityExternal>(true) != null ||
-                         block.GetComponentInChildren<Light>(true) != null))
+                    if (_cachedShadows != null && isLightFixture)
                     {
                         _cachedShadows.InvalidateNearWorldPoint(block.transform.position, 2.0f);
                     }
@@ -702,6 +736,10 @@ namespace RaftAAALighting
         private static bool IsSmallClutterOrLightFixtureBlock(Block block)
         {
             if (IsAlwaysClutterBlock(block)) return true;
+
+            // Never strip shadows from storage chests/lockers/fridges (even small lid submeshes!)
+            if (block != null && block.GetComponentInChildren<Storage_Small>(true) != null)
+                return false;
 
             // Any Placeable item is eligible if its individual mesh bounds are small (< 0.85m checked per MeshRenderer)
             if (block.buildableItem != null &&
@@ -956,8 +994,16 @@ namespace RaftAAALighting
                 entry.IsManaged = true;
                 float targetStrength = Mathf.Max(0.95f, entry.OriginalStrength);
 
+                bool tempRealtime = entry.TempRealtimeUntilTime > now;
+                if (entry.TempRealtimeUntilTime > 0f && !tempRealtime)
+                {
+                    // Door/chest/sail animation just finished -> force a clean atomic 6-face rebake before handing back to cache!
+                    entry.TempRealtimeUntilTime = 0f;
+                    if (_cachedShadows != null) _cachedShadows.MarkLightNeedsFreshBake(l);
+                }
+
                 bool eligibleForCache = canUseCache && l.type == LightType.Point && entry.IsRaftLight;
-                bool useCachedTier = eligibleForCache && realtimeCount >= realtimeCap;
+                bool useCachedTier = eligibleForCache && !tempRealtime && realtimeCount >= realtimeCap;
 
                 if (useCachedTier)
                 {
@@ -1137,6 +1183,7 @@ namespace RaftAAALighting
             entry.IsRealtimeTier = false;
             entry.HoldUntilTime = 0f;
             entry.RealtimeHoldUntilTime = 0f;
+            entry.TempRealtimeUntilTime = 0f;
             entry.FarHardTierActive = false;
             entry.FarLowResTierActive = false;
             entry.AppliedStrength = 0f;
@@ -1168,6 +1215,7 @@ namespace RaftAAALighting
                 entry.IsRealtimeTier = false;
                 entry.HoldUntilTime = 0f;
                 entry.RealtimeHoldUntilTime = 0f;
+                entry.TempRealtimeUntilTime = 0f;
                 entry.FarHardTierActive = false;
                 entry.FarLowResTierActive = false;
                 entry.HasAppliedState = false;
