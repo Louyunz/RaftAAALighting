@@ -12,7 +12,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "5.0.4";
+        public const string PluginVersion = "5.0.5";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }

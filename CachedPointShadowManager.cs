@@ -55,6 +55,8 @@ namespace RaftAAALighting
             public bool HasFullBake;
             public bool ActiveThisFrame;
             public bool HandedOffToCache;
+            public float BlendWeight; // 0 = 100% real-time, 0..1 = smooth crossfade, 1 = 100% cached (0 Pass!)
+            public float LastActiveTime;
             public float ShadowStrength;
         }
 
@@ -83,6 +85,7 @@ namespace RaftAAALighting
         private GameObject _bakeCamObj;
         private Camera _bakeCam;
         private RenderTexture _scratchFaceRT;
+        private RenderTextureFormat _cubeFormat = RenderTextureFormat.RFloat;
         private int _currentResolution;
         private int _bakeLayerMask;
 
@@ -183,9 +186,15 @@ namespace RaftAAALighting
                 _cmd = new CommandBuffer();
                 _cmd.name = "RaftAAA_CachedPointLights";
 
+                _cubeFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RHalf)
+                    ? RenderTextureFormat.RHalf
+                    : RenderTextureFormat.RFloat;
+
                 _initialized = true;
                 if (RaftAAALightingPlugin.Log != null)
-                    RaftAAALightingPlugin.Log.LogInfo("CachedPointShadowManager initialized! Wave-invariant cached local-space shadow cubemaps ready.");
+                    RaftAAALightingPlugin.Log.LogInfo(string.Format(
+                        "CachedPointShadowManager initialized! Format={0}, ColorSpace={1}, LinearLightIntensity={2}.",
+                        _cubeFormat, QualitySettings.activeColorSpace, GraphicsSettings.lightsUseLinearIntensity));
             }
             catch (Exception ex)
             {
@@ -252,7 +261,7 @@ namespace RaftAAALighting
             CachedSlot slot;
             if (!_slots.TryGetValue(id, out slot))
             {
-                RenderTexture cube = new RenderTexture(desiredRes, desiredRes, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+                RenderTexture cube = new RenderTexture(desiredRes, desiredRes, 0, _cubeFormat, RenderTextureReadWrite.Linear);
                 cube.dimension = TextureDimension.Cube;
                 cube.filterMode = FilterMode.Point; // Point filtering avoids bilinear depth-averaging bleed on sharp wall/door edges (8-tap PCF handles softness!)
                 cube.wrapMode = TextureWrapMode.Clamp;
@@ -271,6 +280,8 @@ namespace RaftAAALighting
                     NeedsAtomicFullBake = true,
                     HasFullBake = false,
                     ActiveThisFrame = true,
+                    BlendWeight = 0f,
+                    LastActiveTime = Time.unscaledTime,
                     ShadowStrength = shadowStrength
                 };
                 _slots[id] = slot;
@@ -288,6 +299,7 @@ namespace RaftAAALighting
 
             slot.Light = light;
             slot.ActiveThisFrame = true;
+            slot.LastActiveTime = Time.unscaledTime;
             slot.ShadowStrength = shadowStrength;
 
             // Detect if LightSingularity moved (e.g. pooled LightSingularity reused at a new lantern, or merged)
@@ -315,14 +327,25 @@ namespace RaftAAALighting
             return slot.HasFullBake;
         }
 
-        public void SetHandedOff(Light light, bool handedOff)
+        public void SetBlendState(Light light, float blendWeight, bool handedOff)
         {
             if (light == null) return;
             CachedSlot slot;
             if (_slots.TryGetValue(light.GetInstanceID(), out slot))
             {
+                slot.BlendWeight = Mathf.Clamp01(blendWeight);
                 slot.HandedOffToCache = handedOff;
+                if (blendWeight > 0.001f)
+                {
+                    slot.ActiveThisFrame = true;
+                    slot.LastActiveTime = Time.unscaledTime;
+                }
             }
+        }
+
+        public void SetHandedOff(Light light, bool handedOff)
+        {
+            SetBlendState(light, handedOff ? 1f : 0f, handedOff);
         }
 
         public void ReleaseLight(Light light)
@@ -334,6 +357,7 @@ namespace RaftAAALighting
             {
                 slot.ActiveThisFrame = false;
                 slot.HandedOffToCache = false;
+                slot.BlendWeight = 0f;
             }
         }
 
@@ -419,12 +443,16 @@ namespace RaftAAALighting
                 return;
             }
 
-            // Clean up destroyed lights
+            // Clean up destroyed lights (and reclaim VRAM from long-idle slots if pool grows large)
+            float nowTime = Time.unscaledTime;
+            bool trimIdle = _slots.Count > 32;
             for (int i = _slotKeys.Count - 1; i >= 0; i--)
             {
                 int key = _slotKeys[i];
                 CachedSlot s;
-                if (!_slots.TryGetValue(key, out s) || s.Light == null)
+                bool dead = !_slots.TryGetValue(key, out s) || s.Light == null;
+                bool staleIdle = !dead && trimIdle && !s.ActiveThisFrame && (nowTime - s.LastActiveTime) > 45f;
+                if (dead || staleIdle)
                 {
                     if (s != null && s.CubeRT != null) { s.CubeRT.Release(); UnityEngine.Object.Destroy(s.CubeRT); }
                     _slots.Remove(key);
@@ -459,6 +487,7 @@ namespace RaftAAALighting
             GeometryUtility.CalculateFrustumPlanes(mainCam, _frustumPlanes);
             Matrix4x4 anchorW2L = anchor != null ? anchor.worldToLocalMatrix : Matrix4x4.identity;
             bool isLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            bool useGammaEncodedIntensity = isLinear && !GraphicsSettings.lightsUseLinearIntensity;
             int passIdx = mainCam.allowHDR ? 0 : 1;
             float depthBias = _cfg.PointShadowBias.Value;
             float normalBias = _cfg.PointShadowNormalBias.Value;
@@ -470,11 +499,12 @@ namespace RaftAAALighting
             {
                 CachedSlot slot;
                 if (!_slots.TryGetValue(_slotKeys[i], out slot)) continue;
-                if (!slot.ActiveThisFrame || !slot.HasFullBake || !slot.HandedOffToCache || slot.Light == null || slot.CubeRT == null) continue;
+                if (!slot.ActiveThisFrame || !slot.HasFullBake || slot.BlendWeight <= 0.001f || slot.Light == null || slot.CubeRT == null) continue;
 
                 Light l = slot.Light;
-                // Belt-and-suspenders guard: guarantee no game script re-enabled native unshadowed light this frame
-                if (l.enabled) l.enabled = false;
+                // Belt-and-suspenders guard: guarantee no game script re-enabled native unshadowed light when 100% handed off to cache
+                // (During 0..1 crossfade, native light intentionally stays enabled at complementary weight!)
+                if (slot.HandedOffToCache && slot.BlendWeight >= 0.999f && l.enabled) l.enabled = false;
                 if (!l.gameObject.activeInHierarchy || l.intensity <= 0.01f || l.range <= 0.1f) continue;
 
                 Vector3 pos = l.transform.position;
@@ -483,17 +513,30 @@ namespace RaftAAALighting
                 // Artifact-free frustum cull on the light volume (zero popping because cubemap stays cached!)
                 if (!IsSphereInFrustum(pos, range)) continue;
 
-                Color col = isLinear ? l.color.linear : l.color;
+                float weight = slot.BlendWeight;
+                float rCol, gCol, bCol;
+                if (useGammaEncodedIntensity)
+                {
+                    // Exact Unity Built-in Linear ColorSpace formula when lightsUseLinearIntensity == false:
+                    // Unity multiplies color * intensity in gamma space, then converts to linear space.
+                    rCol = Mathf.GammaToLinearSpace(l.color.r * l.intensity) * weight;
+                    gCol = Mathf.GammaToLinearSpace(l.color.g * l.intensity) * weight;
+                    bCol = Mathf.GammaToLinearSpace(l.color.b * l.intensity) * weight;
+                }
+                else
+                {
+                    Color col = isLinear ? l.color.linear : l.color;
+                    float mult = l.intensity * weight;
+                    rCol = col.r * mult;
+                    gCol = col.g * mult;
+                    bCol = col.b * mult;
+                }
                 float invRange = 1f / range;
 
                 slot.MPB.Clear();
                 slot.MPB.SetTexture(PropCachedShadowCube, slot.CubeRT);
                 slot.MPB.SetVector(PropCachedLightPos, new Vector4(pos.x, pos.y, pos.z, range));
-                slot.MPB.SetVector(PropCachedLightColor, new Vector4(
-                    col.r * l.intensity,
-                    col.g * l.intensity,
-                    col.b * l.intensity,
-                    invRange));
+                slot.MPB.SetVector(PropCachedLightColor, new Vector4(rCol, gCol, bCol, invRange));
                 slot.MPB.SetVector(PropCachedShadowParams, new Vector4(
                     depthBias * invRange,
                     normalBias,
@@ -627,7 +670,7 @@ namespace RaftAAALighting
             if (_scratchFaceRT == null || _scratchFaceRT.width != res)
             {
                 DestroyScratchRT();
-                _scratchFaceRT = new RenderTexture(res, res, 16, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+                _scratchFaceRT = new RenderTexture(res, res, 16, _cubeFormat, RenderTextureReadWrite.Linear);
                 _scratchFaceRT.filterMode = FilterMode.Point;
                 _scratchFaceRT.wrapMode = TextureWrapMode.Clamp;
                 _scratchFaceRT.hideFlags = HideFlags.DontSave;

@@ -128,7 +128,7 @@ namespace RaftAAALighting
             string saveHint = _pendingSave
                 ? " [保存中...]"
                 : (Time.unscaledTime < _savedBannerUntil ? " [已自动保存]" : "");
-            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.0.4" + saveHint + "  [F10 关闭]");
+            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.0.5" + saveHint + "  [F10 关闭]");
             GUI.backgroundColor = prevBg;
         }
 
@@ -166,10 +166,11 @@ namespace RaftAAALighting
             // Telemetry bar
             GUILayout.Box(
                 string.Format(
-                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}\n实时阴影: {4}灯({5}Pass)  |  缓存阴影: {6}灯(0Pass, 烘焙:{7})  |  合并代理: {8}块({9}区)\n杂物减负: {10}  |  潮湿: {11:F0}%  |  夜间: {12:F0}%  |  积水:{13} 涟漪:{14}",
+                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}\n实时阴影: {4}灯({5}Pass)  |  过渡: {6}灯  |  缓存: {7}灯(0Pass, 烘焙:{8})\n合并代理: {9}块({10}区)  |  杂物减负: {11}  |  潮湿:{12:F0}% 夜间:{13:F0}%  |  积水:{14} 涟漪:{15}",
                     fps, ms, _pipeline.ActiveRenderingPathName,
                     _weather != null ? _weather.ActiveWeatherName : "?",
                     _shadows.RealtimeShadowLights, _shadows.ActiveShadowPasses,
+                    _shadows.TransitioningShadowLights,
                     _shadows.CachedShadowLights, _shadows.LastFrameBakedFaces,
                     _shadows.ProxyBakedCount, _shadows.ProxyChunkCount,
                     _shadows.CulledClutterShadowCount,
@@ -198,10 +199,20 @@ namespace RaftAAALighting
 
             shadowChanged |= DrawToggle("启用动态点光源阴影 (修复穿墙)", _cfg.EnableLightLeakFix);
             shadowChanged |= DrawToggle("混合静态阴影贴图缓存 (本地空间0Pass, 极大提帧)", _cfg.EnableCachedShadowMaps);
-            shadowChanged |= DrawIntSlider("贴身实时阴影光源数 (其余全部走缓存)", _cfg.RealtimeDynamicShadowLights, 0, 12);
-            if (_cfg.EnableCachedShadowMaps.Value && GUILayout.Button("手动刷新全部缓存阴影贴图 (Rebake Cache)"))
+            if (_cfg.EnableCachedShadowMaps.Value)
             {
-                if (_shadows != null) _shadows.InvalidateAllCachedShadows();
+                shadowChanged |= DrawFloatSlider("附近实时阴影半径 (m, 0=全缓存)", _cfg.RealtimeShadowRadius, 0f, 35f);
+                shadowChanged |= DrawFloatSlider("实时↔缓存平滑过渡距离 (m)", _cfg.RealtimeCacheTransitionWidth, 0f, 10f);
+                shadowChanged |= DrawIntSlider("实时阴影光源数上限 (防扎堆掉帧)", _cfg.MaxRealtimeShadowLights, 1, 16);
+                shadowChanged |= DrawIntSlider("最大缓存阴影光源数 (防远处穿墙)", _cfg.MaxCachedShadowLights, 16, 128);
+                if (GUILayout.Button("手动刷新全部缓存阴影贴图 (Rebake Cache)"))
+                {
+                    if (_shadows != null) _shadows.InvalidateAllCachedShadows();
+                }
+            }
+            else
+            {
+                shadowChanged |= DrawIntSlider("最大同时阴影光源数 (原生视锥剔除)", _cfg.MaxShadowPointLights, 0, 32);
             }
             shadowChanged |= DrawToggle("建筑双面阴影投射 (仅结构墙体/地板)", _cfg.ForceTwoSidedStructuralShadows);
             shadowChanged |= DrawToggle("合并木筏结构阴影网格 (大幅降CPU开销)", _cfg.CombineRaftShadowMeshes);
@@ -210,8 +221,7 @@ namespace RaftAAALighting
             shadowChanged |= DrawToggle("柔和点光源阴影 (Soft Shadows)", _cfg.UseSoftPointShadows);
             shadowChanged |= DrawToggle("远距离阴影无闪烁优化 (远光转硬影/降分辨率)", _cfg.EnableFarShadowOptimization);
             shadowChanged |= DrawToggle("防止合并光源嵌入墙体", _cfg.PreventSingularityWallClip);
-            shadowChanged |= DrawIntSlider("最大同时阴影光源数 (原生视锥剔除)", _cfg.MaxShadowPointLights, 0, 32);
-            shadowChanged |= DrawFloatSlider("阴影最大有效距离 (m, 无淡出漏光)", _cfg.ShadowMaxDistance, 15f, 100f);
+            shadowChanged |= DrawFloatSlider("阴影最大有效距离 (m, 无淡出漏光)", _cfg.ShadowMaxDistance, 15f, 160f);
             shadowChanged |= DrawFloatSlider("远距离优化起始距离 (m)", _cfg.FarShadowOptDistance, 8f, 50f);
             shadowChanged |= DrawFloatSlider("阴影深度偏移 (Bias)", _cfg.PointShadowBias, 0.003f, 0.06f);
             shadowChanged |= DrawFloatSlider("阴影法线偏移 (Normal Bias)", _cfg.PointShadowNormalBias, 0.0f, 0.35f);
