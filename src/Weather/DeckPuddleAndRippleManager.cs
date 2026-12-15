@@ -26,6 +26,7 @@ namespace RaftAAALighting
         private static readonly int PropTintColor = Shader.PropertyToID("_TintColor");
         private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
         private static readonly int PropPuddleParams = Shader.PropertyToID("_PuddleParams");
+        private static readonly int PropPuddleShapeParams = Shader.PropertyToID("_PuddleShapeParams");
         private static readonly int IdPuddleSceneRT = Shader.PropertyToID("_RaftAAA_PuddleSceneTex");
 
         private readonly ModConfig _cfg;
@@ -326,9 +327,65 @@ namespace RaftAAALighting
                 if (s.SkyExposure < 0.45f) continue;
 
                 float cluster = SmoothClusterNoise(s.CellX * 0.42f, s.CellZ * 0.42f);
-                if (cluster < threshold) continue;
+                if (cluster >= threshold)
+                {
+                    _puddleSamples.Add(s);
+                }
 
-                _puddleSamples.Add(s);
+                float dx = s.LocalX - camAnchor.x;
+                float dz = s.LocalZ - camAnchor.z;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                float distFade = 1f - SmoothRange(PuddleFadeStartMeters, PuddleRadiusMeters, dist);
+                float eaveFade = SmoothRange(0.45f, 0.92f, s.SkyExposure);
+                float scaleFade = distFade * eaveFade;
+                if (scaleFade < 0.04f) continue;
+
+                if (_usingSSRShader)
+                {
+                    // Exact 0.75m x 0.75m NON-OVERLAPPING seamless deck tiles (Overdraw = 1.0 -> ZERO overlapping ghosting!)
+                    // Organic continuous puddle boundaries are evaluated per-pixel in Raft-local XZ by ReflectiveDeckPuddles.shader.
+                    const float tileHalf = 0.375f;
+                    float cx = s.LocalX;
+                    float cy = s.LocalY + 0.014f;
+                    float cz = s.LocalZ;
+                    byte aByte = (byte)Mathf.Clamp((int)(scaleFade * 255f), 0, 255);
+                    if (aByte < 4) continue;
+
+                    Color32 vCol = new Color32(255, 255, 255, aByte);
+                    int vBase = _verts.Count;
+                    _verts.Add(new Vector3(cx - tileHalf, cy, cz - tileHalf));
+                    _verts.Add(new Vector3(cx + tileHalf, cy, cz - tileHalf));
+                    _verts.Add(new Vector3(cx + tileHalf, cy, cz + tileHalf));
+                    _verts.Add(new Vector3(cx - tileHalf, cy, cz + tileHalf));
+
+                    _norms.Add(Vector3.up);
+                    _norms.Add(Vector3.up);
+                    _norms.Add(Vector3.up);
+                    _norms.Add(Vector3.up);
+
+                    _colors.Add(vCol);
+                    _colors.Add(vCol);
+                    _colors.Add(vCol);
+                    _colors.Add(vCol);
+
+                    _uvs.Add(new Vector2(0f, 0f));
+                    _uvs.Add(new Vector2(1f, 0f));
+                    _uvs.Add(new Vector2(1f, 1f));
+                    _uvs.Add(new Vector2(0f, 1f));
+
+                    _tris.Add(vBase + 0);
+                    _tris.Add(vBase + 2);
+                    _tris.Add(vBase + 1);
+                    _tris.Add(vBase + 0);
+                    _tris.Add(vBase + 3);
+                    _tris.Add(vBase + 2);
+
+                    quadCount++;
+                    continue;
+                }
+
+                // Legacy Sprites/Default fallback path
+                if (cluster < threshold) continue;
 
                 uint h = HashCell(s.CellX, s.CellZ);
                 float jx = (((h & 0xFFu) / 255f) - 0.5f) * 0.28f;
@@ -338,26 +395,17 @@ namespace RaftAAALighting
                 float strength = Mathf.InverseLerp(threshold, 1.0f, cluster);
                 float halfSize = Mathf.Lerp(0.62f, 1.05f, strength) * sizeJitter * Mathf.Lerp(0.72f, 1.0f, s.SkyExposure);
 
-                float cx = s.LocalX + jx;
-                float cy = s.LocalY + 0.015f + (quadCount & 3) * 0.0005f;
-                float cz = s.LocalZ + jz;
-
-                // Smooth distance & roof-eave taper (works for BOTH Standard PBR Fade and Particle Alpha Blended!)
-                float dx = cx - camAnchor.x;
-                float dz = cz - camAnchor.z;
-                float dist = Mathf.Sqrt(dx * dx + dz * dz);
-                float distFade = 1f - SmoothRange(PuddleFadeStartMeters, PuddleRadiusMeters, dist);
-                float eaveFade = SmoothRange(0.48f, 0.92f, s.SkyExposure);
-                float scaleFade = distFade * eaveFade;
-                if (scaleFade < 0.05f) continue;
+                float lcx = s.LocalX + jx;
+                float lcy = s.LocalY + 0.015f + (quadCount & 3) * 0.0005f;
+                float lcz = s.LocalZ + jz;
 
                 halfSize *= Mathf.Lerp(0.20f, 1.0f, scaleFade);
 
                 float depthAlpha = Mathf.Lerp(0.60f, 1.0f, strength) * scaleFade;
-                byte aByte = (byte)Mathf.Clamp((int)(depthAlpha * 255f), 0, 255);
-                if (aByte < 4) continue;
+                byte laByte = (byte)Mathf.Clamp((int)(depthAlpha * 255f), 0, 255);
+                if (laByte < 4) continue;
 
-                Color32 vCol = new Color32(255, 255, 255, aByte);
+                Color32 lvCol = new Color32(255, 255, 255, laByte);
 
                 int tile = (int)((h >> 24) & 3u);
                 int rot = (int)((h >> 26) & 3u);
@@ -366,21 +414,21 @@ namespace RaftAAALighting
                 float u1 = u0 + 0.48f;
                 float v1 = v0 + 0.48f;
 
-                int vBase = _verts.Count;
-                _verts.Add(new Vector3(cx - halfSize, cy, cz - halfSize));
-                _verts.Add(new Vector3(cx + halfSize, cy, cz - halfSize));
-                _verts.Add(new Vector3(cx + halfSize, cy, cz + halfSize));
-                _verts.Add(new Vector3(cx - halfSize, cy, cz + halfSize));
+                int lvBase = _verts.Count;
+                _verts.Add(new Vector3(lcx - halfSize, lcy, lcz - halfSize));
+                _verts.Add(new Vector3(lcx + halfSize, lcy, lcz - halfSize));
+                _verts.Add(new Vector3(lcx + halfSize, lcy, lcz + halfSize));
+                _verts.Add(new Vector3(lcx - halfSize, lcy, lcz + halfSize));
 
                 _norms.Add(Vector3.up);
                 _norms.Add(Vector3.up);
                 _norms.Add(Vector3.up);
                 _norms.Add(Vector3.up);
 
-                _colors.Add(vCol);
-                _colors.Add(vCol);
-                _colors.Add(vCol);
-                _colors.Add(vCol);
+                _colors.Add(lvCol);
+                _colors.Add(lvCol);
+                _colors.Add(lvCol);
+                _colors.Add(lvCol);
 
                 Vector2 c0 = new Vector2(u0, v0);
                 Vector2 c1 = new Vector2(u1, v0);
@@ -391,12 +439,12 @@ namespace RaftAAALighting
                 else if (rot == 2) { _uvs.Add(c2); _uvs.Add(c3); _uvs.Add(c0); _uvs.Add(c1); }
                 else { _uvs.Add(c3); _uvs.Add(c0); _uvs.Add(c1); _uvs.Add(c2); }
 
-                _tris.Add(vBase + 0);
-                _tris.Add(vBase + 2);
-                _tris.Add(vBase + 1);
-                _tris.Add(vBase + 0);
-                _tris.Add(vBase + 3);
-                _tris.Add(vBase + 2);
+                _tris.Add(lvBase + 0);
+                _tris.Add(lvBase + 2);
+                _tris.Add(lvBase + 1);
+                _tris.Add(lvBase + 0);
+                _tris.Add(lvBase + 3);
+                _tris.Add(lvBase + 2);
 
                 quadCount++;
             }
@@ -447,6 +495,7 @@ namespace RaftAAALighting
             {
                 _puddleMat.SetColor(PropColor, skyTint.linear);
                 _puddleMat.SetVector(PropPuddleParams, new Vector4(puddleAlpha, rainFactor, intensity, Time.time));
+                _puddleMat.SetVector(PropPuddleShapeParams, new Vector4(Mathf.Clamp(_cfg.DeckPuddleCoverage.Value, 0.1f, 1.0f), 0f, 0f, 0f));
                 return;
             }
 

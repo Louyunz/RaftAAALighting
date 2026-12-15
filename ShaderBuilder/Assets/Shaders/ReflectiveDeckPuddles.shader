@@ -1,14 +1,14 @@
 Shader "RaftAAA/ReflectiveDeckPuddles"
 {
-    // Real-time Screen-Space Reflective Rainwater Puddles on Raft Decks:
-    // - Samples _RaftAAA_PuddleSceneTex (captured at CameraEvent.BeforeForwardAlpha) + _CameraDepthTexture
-    // - 16-step screen-space raymarch + 2-step binary refinement reflects walls, railings, lanterns, masts & sky!
-    // - Procedural multi-layer expanding raindrop impact ripples distort reflections dynamically during rain.
-    // - Physical Schlick Fresnel + damp dark water rim keeps wooden planks natural underneath while mirroring objects.
+    // Seamless Non-Overlapping Real-Time SSR Rainwater Puddles on Raft Decks:
+    // - Rendered on exact 0.75m x 0.75m non-overlapping deck tiles (Overdraw = 1.0 -> ZERO overlapping ghosting!)
+    // - Organic continuous puddle shapes generated procedurally in Raft-local XZ (wave-invariant, zero seams!)
+    // - 16-step screen-space raymarch + 2-step binary refinement reflects walls, fridges, lanterns, railings & sky!
+    // - Multi-layer procedural expanding raindrop ripples distort reflections dynamically during rain.
     Properties
     {
-        _MainTex ("Puddle Mask Atlas", 2D) = "white" {}
-        _Color ("Sky Fallback Tint", Color) = (0.35, 0.45, 0.58, 1)
+        _MainTex ("Unused Fallback", 2D) = "white" {}
+        _Color ("Sky Fallback Tint", Color) = (0.28, 0.36, 0.48, 1)
     }
 
     SubShader
@@ -30,13 +30,14 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
 
             #include "UnityCG.cginc"
 
-            sampler2D _MainTex;
             sampler2D _RaftAAA_PuddleSceneTex;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
 
             float4 _Color;
             // x = puddleAlpha (0..1), y = rainFactor (0..1), z = intensity (0.1..1.5), w = timeSec
             float4 _PuddleParams;
+            // x = coverage (0.1..1.0), y = unused, z = unused, w = unused
+            float4 _PuddleShapeParams;
 
             struct appdata
             {
@@ -49,7 +50,7 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
             struct v2f
             {
                 float4 pos       : SV_POSITION;
-                float2 uv        : TEXCOORD0;
+                float2 localXZ   : TEXCOORD0;
                 fixed4 color     : COLOR;
                 float3 worldPos  : TEXCOORD1;
                 float3 worldNorm : TEXCOORD2;
@@ -60,12 +61,20 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = v.uv;
+                // Raft-local XZ (anchored to GameManager.lockedPivot -> 100% wave-invariant!)
+                o.localXZ = v.vertex.xz;
                 o.color = v.color;
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.worldNorm = UnityObjectToWorldNormal(v.normal);
                 o.screenPos = ComputeScreenPos(o.pos);
                 return o;
+            }
+
+            float Hash21(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
             }
 
             float2 Hash22(float2 p)
@@ -75,12 +84,37 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                 return frac((p3.xx + p3.yz) * p3.zy);
             }
 
-            // Procedural expanding concentric raindrop ripples in world XZ -> tangent-space normal perturbation
-            float2 ComputeRainRipples(float2 worldXZ, float timeSec, float rainAmount)
+            float ValueNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+                float a = Hash21(i);
+                float b = Hash21(i + float2(1.0, 0.0));
+                float c = Hash21(i + float2(0.0, 1.0));
+                float d = Hash21(i + float2(1.0, 1.0));
+                return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+            }
+
+            // Continuous organic puddle heightfield in Raft-local space (zero tile seams!)
+            float PuddleFBM(float2 p)
+            {
+                float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+                float v = 0.0;
+                v += ValueNoise(p * 0.38) * 0.56;
+                p = mul(rot, p);
+                v += ValueNoise(p * 0.92 + float2(11.3, 7.1)) * 0.30;
+                p = mul(rot, p);
+                v += ValueNoise(p * 2.15 + float2(23.7, 19.4)) * 0.14;
+                return v;
+            }
+
+            // Procedural expanding concentric raindrop ripples in Raft-local XZ
+            float2 ComputeRainRipples(float2 localXZ, float timeSec, float rainAmount)
             {
                 if (rainAmount <= 0.02) return float2(0.0, 0.0);
 
-                float2 uv = worldXZ * 1.65;
+                float2 uv = localXZ * 1.55;
                 float2 cell = floor(uv);
                 float2 f = frac(uv);
                 float2 grad = float2(0.0, 0.0);
@@ -95,20 +129,20 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                         float2 id = cell + neighbor;
                         float2 rnd = Hash22(id);
 
-                        float cycle = frac(timeSec * (0.85 + rnd.x * 0.65) + rnd.y * 6.2831);
+                        float cycle = frac(timeSec * (0.80 + rnd.x * 0.60) + rnd.y * 6.2831);
                         float2 center = neighbor + 0.18 + rnd * 0.64;
                         float2 diff = f - center;
                         float dist = length(diff);
 
-                        float radius = cycle * 0.72;
+                        float radius = cycle * 0.70;
                         float ring = dist - radius;
-                        float env = exp(-abs(ring) * 26.0) * (1.0 - cycle) * smoothstep(0.0, 0.08, cycle);
-                        float wave = cos(ring * 48.0) * env;
+                        float env = exp(-abs(ring) * 28.0) * (1.0 - cycle) * smoothstep(0.0, 0.08, cycle);
+                        float wave = cos(ring * 52.0) * env;
                         grad += (diff / max(dist, 0.005)) * wave;
                     }
                 }
 
-                return grad * (0.14 * rainAmount);
+                return grad * (0.11 * rainAmount);
             }
 
             // 16-step screen-space raymarch reflection against _CameraDepthTexture & _RaftAAA_PuddleSceneTex
@@ -117,13 +151,13 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                 hitMask = 0.0;
 
                 float3 prevPos = worldPos;
-                float stepLen = 0.18;
+                float stepLen = 0.14;
 
                 [loop]
                 for (int s = 0; s < 16; s++)
                 {
                     float3 curPos = prevPos + reflDir * stepLen;
-                    stepLen *= 1.18; // Exponentially expand step size to reach walls, masts, lanterns & distant roofs
+                    stepLen *= 1.20;
 
                     float4 clipPos = UnityWorldToClipPos(curPos);
                     if (clipPos.w <= 0.05) break;
@@ -133,21 +167,19 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                     if (any(uv < 0.005) || any(uv > 0.995)) break;
 
                     float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv);
-                    float sceneZ = LinearEyeDepth(rawDepth);
-                    float rayZ = sp.w;
-
-                    // Ignore sky pixels (handled cleanly by sky fallback)
                     if (Linear01Depth(rawDepth) >= 0.998)
                     {
                         prevPos = curPos;
                         continue;
                     }
 
+                    float sceneZ = LinearEyeDepth(rawDepth);
+                    float rayZ = sp.w;
                     float depthDiff = rayZ - sceneZ;
-                    float thickness = max(0.28, stepLen * 1.45);
-                    if (depthDiff > 0.015 && depthDiff < thickness && sceneZ > startEyeZ - 0.5)
+                    float thickness = max(0.24, stepLen * 1.40);
+
+                    if (depthDiff > 0.012 && depthDiff < thickness && sceneZ > startEyeZ - 0.5)
                     {
-                        // 2-step binary refinement for crisp reflected silhouettes (railings, lanterns, walls)
                         float3 lo = prevPos;
                         float3 hi = curPos;
                         float2 hitUV = uv;
@@ -160,7 +192,7 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                             float4 mSp = ComputeScreenPos(mClip);
                             float2 mUV = mSp.xy / mSp.w;
                             float mSceneZ = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, mUV));
-                            if (mSp.w - mSceneZ > 0.01)
+                            if (mSp.w - mSceneZ > 0.008)
                             {
                                 hi = mid;
                                 hitUV = mUV;
@@ -171,8 +203,7 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                             }
                         }
 
-                        // Soft fade near screen borders so reflections never hard-clip
-                        float2 edge = smoothstep(0.0, 0.08, hitUV) * (1.0 - smoothstep(0.92, 1.0, hitUV));
+                        float2 edge = smoothstep(0.0, 0.07, hitUV) * (1.0 - smoothstep(0.93, 1.0, hitUV));
                         hitMask = saturate(edge.x * edge.y);
                         return tex2D(_RaftAAA_PuddleSceneTex, hitUV);
                     }
@@ -188,45 +219,48 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                 float puddleAlpha = _PuddleParams.x;
                 if (puddleAlpha <= 0.005) discard;
 
-                half maskTex = tex2D(_MainTex, i.uv).a;
-                float shape = maskTex * i.color.a * puddleAlpha;
-                if (shape <= 0.02) discard;
-
-                // Crisp organic pool body with a soft damp outer edge
-                float poolCore = smoothstep(0.14, 0.55, shape);
-                float dampRim = smoothstep(0.02, 0.28, shape) * (1.0 - poolCore);
+                // Continuous organic puddle mask modulated smoothly by vertex eave/distance fade (i.color.a) & rain wetness
+                float coverage = clamp(_PuddleShapeParams.x, 0.1, 1.0);
+                float n = PuddleFBM(i.localXZ);
+                float threshold = lerp(0.72, 0.34, coverage * puddleAlpha);
+                float pool = smoothstep(threshold - 0.05, threshold + 0.07, n) * i.color.a;
+                if (pool <= 0.015) discard;
 
                 float3 baseN = normalize(i.worldNorm);
-                float2 ripGrad = ComputeRainRipples(i.worldPos.xz, _PuddleParams.w, _PuddleParams.y * poolCore);
+                float2 ripGrad = ComputeRainRipples(i.localXZ, _PuddleParams.w, _PuddleParams.y * pool);
                 float3 puddleN = normalize(baseN + float3(ripGrad.x, 0.0, ripGrad.y));
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos - i.worldPos);
                 float ndv = saturate(dot(puddleN, viewDir));
 
-                // Physical Schlick Fresnel boosted slightly so puddles clearly mirror surroundings even when looking down
-                float fresnel = saturate(0.16 + 0.84 * pow(1.0 - ndv, 3.4));
+                // Physical Schlick Fresnel: transparent looking straight down (shows dark wet planks),
+                // crisp mirror reflection at grazing angles!
+                float fresnel = saturate(0.05 + 0.95 * pow(1.0 - ndv, 4.0));
 
                 float3 reflDir = reflect(-viewDir, puddleN);
-                // Keep reflection ray slightly above the deck plane to avoid immediate self-intersection
-                if (reflDir.y < 0.02) reflDir = normalize(float3(reflDir.x, 0.02, reflDir.z));
+                if (reflDir.y < 0.015) reflDir = normalize(float3(reflDir.x, 0.015, reflDir.z));
 
                 float hitMask = 0.0;
-                half4 ssrCol = TracePuddleSSR(i.worldPos + baseN * 0.03, reflDir, i.screenPos.w, hitMask);
+                half4 ssrCol = TracePuddleSSR(i.worldPos + baseN * 0.025, reflDir, i.screenPos.w, hitMask);
 
-                // Fallback sky/ambient reflection when SSR ray hits sky or leaves screen
-                half3 skyRefl = _Color.rgb;
+                // Subtle neutral-cool sky fallback (avoids artificial bright cyan paint when looking straight down!)
+                half3 skyRefl = _Color.rgb * 0.55h;
                 half3 reflColor = lerp(skyRefl, ssrCol.rgb, (half)hitMask);
 
-                // Subtle ripple specular sparkle under sky/lanterns
-                float rippleGlint = saturate(length(ripGrad) * 2.2) * 0.14;
+                // Subtle ripple specular glint
+                float rippleGlint = saturate(length(ripGrad) * 2.4) * 0.10;
                 reflColor += skyRefl * rippleGlint;
 
-                // Dark wet water base + bright mirror reflection
-                half3 darkWaterBase = half3(0.015h, 0.020h, 0.026h);
-                half3 finalRGB = lerp(darkWaterBase, reflColor, (half)(fresnel * poolCore));
+                // Dark soaked wood absorption under the water film + real reflected objects on top
+                half3 waterBase = half3(0.012h, 0.014h, 0.018h);
+                float reflWeight = saturate(lerp(fresnel * 0.72, max(fresnel, 0.58), hitMask));
+                half3 finalRGB = lerp(waterBase, reflColor, (half)reflWeight);
 
                 float intensity = clamp(_PuddleParams.z, 0.2, 1.5);
-                float finalAlpha = saturate((poolCore * lerp(0.42, 0.92, fresnel) + dampRim * 0.30) * intensity);
+                // Looking straight down on sky-only area -> subtle dark wet sheen (0.28);
+                // Where real SSR objects or grazing sky reflect -> strong crisp mirror (up to 0.88)!
+                float alphaCurve = lerp(lerp(0.24, 0.72, fresnel), lerp(0.55, 0.90, fresnel), hitMask);
+                float finalAlpha = saturate(pool * alphaCurve * intensity);
 
                 return half4(finalRGB, finalAlpha);
             }
