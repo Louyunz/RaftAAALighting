@@ -75,6 +75,7 @@ namespace RaftAAALighting
 
         public int ActivePuddleCount { get; private set; }
         public int ActiveRippleCount { get { return _ripplePS != null ? _ripplePS.particleCount : 0; } }
+        public int AdaptiveSsrStepsOverride { get; set; }
 
         public DeckPuddleAndRippleManager(ModConfig cfg, WeatherAtmosphereTracker weather, RainOcclusionManager rainOcclusion)
         {
@@ -493,9 +494,14 @@ namespace RaftAAALighting
 
             if (_usingSSRShader)
             {
+                QualityPreset preset = _cfg.ActivePreset.Value;
+                int ssrSteps = preset == QualityPreset.AAAUltra ? 16
+                    : (preset == QualityPreset.HighFPS144 || preset == QualityPreset.Performance ? 8 : 10);
+                if (AdaptiveSsrStepsOverride > 0)
+                    ssrSteps = Mathf.Min(ssrSteps, AdaptiveSsrStepsOverride);
                 _puddleMat.SetColor(PropColor, skyTint.linear);
                 _puddleMat.SetVector(PropPuddleParams, new Vector4(puddleAlpha, rainFactor, intensity, Time.time));
-                _puddleMat.SetVector(PropPuddleShapeParams, new Vector4(Mathf.Clamp(_cfg.DeckPuddleCoverage.Value, 0.1f, 1.0f), 0f, 0f, 0f));
+                _puddleMat.SetVector(PropPuddleShapeParams, new Vector4(Mathf.Clamp(_cfg.DeckPuddleCoverage.Value, 0.1f, 1.0f), ssrSteps, 0f, 0f));
                 return;
             }
 

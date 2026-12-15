@@ -77,6 +77,8 @@ namespace RaftAAALighting
         private bool _planarDidRenderThisCall;
         private float[] _planarLayerCullDistances;
         private float _lastBuiltCullMaxClip = -1f;
+        public int AdaptiveIntervalOverride { get; set; }
+        public float AdaptiveMaxClipOverride { get; set; }
 
         // Original snapshots for clean Vanilla restore
         private float _origPlanarRes;
@@ -151,7 +153,10 @@ namespace RaftAAALighting
             if (destination == null || !_cfg.EnableWaterEnhancement.Value) return;
 
             QualityPreset preset = _cfg.ActivePreset.Value;
-            float maxClip = preset == QualityPreset.AAAUltra ? 420f : (preset == QualityPreset.Performance ? 240f : 320f);
+            float maxClip = preset == QualityPreset.AAAUltra ? 420f
+                : (preset == QualityPreset.HighFPS144 || preset == QualityPreset.Performance ? 200f : 280f);
+            if (AdaptiveMaxClipOverride > 50f)
+                maxClip = Mathf.Min(maxClip, AdaptiveMaxClipOverride);
             destination.farClipPlane = source != null ? Mathf.Min(source.farClipPlane, maxClip) : maxClip;
             // Forward rendering avoids allocating a full Deferred G-Buffer for the reflection camera!
             destination.renderingPath = RenderingPath.Forward;
@@ -182,12 +187,14 @@ namespace RaftAAALighting
             for (int i = 0; i < 32; i++)
                 _planarLayerCullDistances[i] = maxClip;
 
-            // Trim small items, players, and particle layers aggressively in water reflections
-            float detailClip = Mathf.Min(maxClip, 55f);
-            _planarLayerCullDistances[11] = detailClip; // Item
-            _planarLayerCullDistances[19] = detailClip; // RemotePlayer
-            _planarLayerCullDistances[20] = detailClip; // LocalPlayer
-            _planarLayerCullDistances[21] = 1f;         // Particles
+            // Trim small items, players, particles, and distant raft/island clutter aggressively in water reflections
+            float detailClip = Mathf.Min(maxClip, 45f);
+            _planarLayerCullDistances[10] = Mathf.Min(maxClip, 130f); // Block (raft blocks far away don't need reflection)
+            _planarLayerCullDistances[11] = detailClip;               // Item
+            _planarLayerCullDistances[16] = Mathf.Min(maxClip, 180f); // Obstruction (island detail props)
+            _planarLayerCullDistances[19] = detailClip;               // RemotePlayer
+            _planarLayerCullDistances[20] = detailClip;               // LocalPlayer
+            _planarLayerCullDistances[21] = 1f;                       // Particles
         }
 
         /// <summary>
@@ -202,7 +209,7 @@ namespace RaftAAALighting
             if (!_cfg.EnableWaterEnhancement.Value || !_cfg.EnableWaterMirrorReflections.Value)
                 return true;
 
-            int interval = _cfg.WaterReflectionUpdateInterval.Value;
+            int interval = Mathf.Max(_cfg.WaterReflectionUpdateInterval.Value, AdaptiveIntervalOverride);
             if (interval <= 1 || sourceCamera == null || sourceCamera != Camera.main || reflectionCamera == null)
                 return true;
 
@@ -211,19 +218,26 @@ namespace RaftAAALighting
                 return true;
 
             int frame = Time.frameCount;
+            int framesSinceLast = frame - _lastPlanarRenderFrame;
             bool cacheValid = _cachedPlanarRT != null
                 && _cachedPlanarRT.width == target.width
                 && _cachedPlanarRT.height == target.height
                 && _cachedPlanarRT.format == target.format;
 
-            if (cacheValid && (frame - _lastPlanarRenderFrame) < interval)
+            if (cacheValid && framesSinceLast < interval)
             {
+                // Always enforce a >= 2 frame floor so rapid 144Hz mouse flicks never collapse into per-frame double-world rendering!
+                if (framesSinceLast < 2)
+                {
+                    Graphics.Blit(_cachedPlanarRT, target);
+                    return false;
+                }
+
                 Transform camTr = sourceCamera.transform;
                 float angleDelta = Quaternion.Angle(_lastPlanarCamRot, camTr.rotation);
                 float posDeltaSq = (camTr.position - _lastPlanarCamPos).sqrMagnitude;
 
-                // Force immediate refresh on fast mouse flicks or rapid camera displacement
-                if (angleDelta < 4.5f && posDeltaSq < 1.44f)
+                if (angleDelta < 7.5f && posDeltaSq < 2.25f)
                 {
                     Graphics.Blit(_cachedPlanarRT, target);
                     return false; // Skip expensive second world render pass!

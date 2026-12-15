@@ -173,6 +173,7 @@ namespace RaftAAALighting
             }
 
             if (diffTex != null) tm.OrigAniso = diffTex.anisoLevel;
+            tm.OrigEnableInstancing = mat.enableInstancing;
             return tm;
         }
 
@@ -267,6 +268,16 @@ namespace RaftAAALighting
             if (tm.OrigDiffuseTex != null)
             {
                 tm.OrigDiffuseTex.anisoLevel = _cfg.ForceAnisotropic16x.Value ? 16 : tm.OrigAniso;
+            }
+
+            // Enable DX11 GPU Instancing on eligible opaque shared Raft materials (pipes, fences, unpainted planks, props)
+            if (_cfg.EnableVanillaEngineTurbo.Value && _cfg.VanillaEnableGPUInstancing.Value)
+            {
+                if (!mat.enableInstancing) mat.enableInstancing = true;
+            }
+            else if (mat.enableInstancing != tm.OrigEnableInstancing)
+            {
+                mat.enableInstancing = tm.OrigEnableInstancing;
             }
 
             // Keep original full-resolution Metallic/PaintMask/Smoothness texture intact in DRY state!

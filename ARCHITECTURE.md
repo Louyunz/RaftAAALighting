@@ -8,8 +8,10 @@ Read this file first to locate the exact module without scanning the entire repo
 - **`src/Core/`**
   - `RaftAAALightingPlugin.cs`: BepInEx entry point, `Update`/`LateUpdate` tick order, and all Harmony patches (`SkyManager`, `LightSingularity*`, `ExtensionMethods.SetEnabledSafe`, `Door`, `Storage_Small`, `Sail`, `BlockCreator`, `Weather_Particle`, `PlanarReflection`, `GraphicsSettingsBox`).
   - `ModConfig.cs`: Config entries & BepInEx bindings.
-  - `ModConfig.Presets.cs`: Quality presets (`Vanilla`/`Performance`/`Balanced`/`AAAUltra`) and `MigrateLegacyConfig()`.
+  - `ModConfig.Presets.cs`: Quality presets (`Vanilla` [optimized Vanilla+ with Engine Turbo]/`HighFPS144` [2K 144Hz laptop]/`Performance`/`Balanced`/`AAAUltra`) and `MigrateLegacyConfig()`.
   - `WeatherAtmosphereTracker.cs`: Tracks rain/storm wetness and night factor from `SkyManager`/weather.
+  - `VanillaEngineTurboManager.cs`: Non-destructive runtime optimizations for vanilla Raft (UltimateWater FP16 FFT & tessellation cap, main camera spherical layer culling, ocean/island adaptive sun shadowDistance, ReflectionProbe IndividualFaces slicing, idle Door/Storage_Small Animator hibernation & off-screen culling, GPU instancing, distant LightFlickering throttling).
+  - `AdaptivePerformanceGovernor.cs`: Zero-flicker dynamic 144Hz frame-pacing governor smoothly scaling water reflection interval, cloud steps, realtime shadow radius, PCF distance, and puddle SSR steps to hold TargetFPS.
 - **`src/Shadows/`** (Point-light anti-leak & Route B Cached Shadow Cubemaps)
   - `ShadowBudgetManager.cs`: Lifecycle, `Tick`, public APIs (`PromoteRealtimeForAnimationNear`, `RegisterLight`, `NudgeSingularityAwayFromWalls`).
   - `ShadowBudgetManager.Blocks.cs`: Structural/clutter/dynamic block classification, TwoSided upgrade & clutter shadow culling.

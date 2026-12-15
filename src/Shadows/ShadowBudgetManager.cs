@@ -113,6 +113,8 @@ namespace RaftAAALighting
         private readonly List<MeshRenderer> _opaqueMrScratch = new List<MeshRenderer>(16);
 
         private float _nextLightScanTime;
+        private Vector3 _lastLightScanCamPos;
+        private bool _hasInitialLightScan;
         private float _nextBlockScanTime;
         private float _nextScheduleTime;
         private Vector3 _lastScheduleCamPos;
@@ -143,11 +145,19 @@ namespace RaftAAALighting
         public int ProxyBakedCount { get { return _proxy.BakedRendererCount; } }
         public int ProxyChunkCount { get { return _proxy.ActiveChunkCount; } }
         public int CulledClutterShadowCount { get; private set; }
+        public float AdaptiveRealtimeRadiusScale { get; set; }
+        public float AdaptivePcfMaxDistOverride
+        {
+            get { return _cachedShadows != null ? _cachedShadows.AdaptivePcfMaxDistOverride : -1f; }
+            set { if (_cachedShadows != null) _cachedShadows.AdaptivePcfMaxDistOverride = value; }
+        }
 
         public ShadowBudgetManager(ModConfig cfg)
         {
             _cfg = cfg;
+            AdaptiveRealtimeRadiusScale = 1f;
             _cachedShadows = new CachedPointShadowManager(cfg);
+            _cachedShadows.AdaptivePcfMaxDistOverride = -1f;
             _cachedShadows.SetBakeExcludedRenderersProvider(CollectBakeExcludedRenderers);
             _handCameraLayer = LayerMask.NameToLayer("HandCamera");
             _uiLayer = LayerMask.NameToLayer("UI");
@@ -347,6 +357,7 @@ namespace RaftAAALighting
             TransitioningShadowLights = 0;
             CachedShadowLights = 0;
             _nextLightScanTime = Time.unscaledTime + 0.5f;
+            _hasInitialLightScan = false;
             _nextBlockScanTime = Time.unscaledTime + 0.8f;
             _nextScheduleTime = 0f;
             _hasLastScheduleCamPos = false;
@@ -585,15 +596,20 @@ namespace RaftAAALighting
                 _scheduleDirty = true;
             }
 
-            // Periodic amortized light discovery (every 8s; raft LightSingularities register immediately via Harmony hook)
-            if (now >= _nextLightScanTime)
+            // Event-driven & island-arrival light discovery (eliminates periodic 8s FindObjectsOfType<Light>() stutter!)
+            // Raft LightSingularities and placed block lights register instantaneously via Harmony hooks.
+            Vector3 camPos = cam.transform.position;
+            bool needLightScan = (!_hasInitialLightScan && now >= _nextLightScanTime) ||
+                                 (_hasInitialLightScan && now >= _nextLightScanTime && (camPos - _lastLightScanCamPos).sqrMagnitude > (90f * 90f));
+            if (needLightScan)
             {
-                _nextLightScanTime = now + 8.0f;
+                _hasInitialLightScan = true;
+                _lastLightScanCamPos = camPos;
+                _nextLightScanTime = now + 5.0f;
                 ScanSceneLights();
             }
 
             // Throttled 4 Hz / 0.5m movement scheduling for budget selection & eligibility
-            Vector3 camPos = cam.transform.position;
             bool movedEnough = !_hasLastScheduleCamPos || (camPos - _lastScheduleCamPos).sqrMagnitude >= ScheduleMoveThresholdSq;
             if (_scheduleDirty || movedEnough || now >= _nextScheduleTime)
             {

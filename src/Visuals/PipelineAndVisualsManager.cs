@@ -37,9 +37,12 @@ namespace RaftAAALighting
         private bool _qualityCaptured;
         private ShadowProjection _origShadowProjection;
         private Vector3 _origCascade4Split;
+        private int _origShadowCascades;
         private int _origPixelLightCount;
         private float _origReflectionIntensity;
         private int _origReflectionBounces;
+        private bool _origVlrEnabled = true;
+        private bool _vlrCaptured;
 
         private PostProcessingProfile _lastProfile;
         private bool _profileCaptured;
@@ -90,6 +93,7 @@ namespace RaftAAALighting
         private float _lastAppliedRainSSR = -1f;
         private bool _lastModernAOActive;
         private bool _lastModernUberActive;
+        private bool _lastFroxelActive;
         private bool _dirty = true;
 
         public PipelineAndVisualsManager(ModConfig cfg, WeatherAtmosphereTracker weather)
@@ -109,6 +113,8 @@ namespace RaftAAALighting
             _lastCam = null;
             _cachedPPB = null;
             _cachedVLR = null;
+            _vlrCaptured = false;
+            _lastFroxelActive = false;
             _lastActualPath = (RenderingPath)(-99);
             _camCaptured = false;
             _lastProfile = null;
@@ -123,15 +129,16 @@ namespace RaftAAALighting
             _dirty = true;
         }
 
-        public void Tick(Camera cam, int visiblePointLights, int activeShadowLights, bool modernAOActive = false, bool modernUberPostActive = false)
+        public void Tick(Camera cam, int visiblePointLights, int activeShadowLights, bool modernAOActive = false, bool modernUberPostActive = false, bool froxelFogActive = false)
         {
             if (cam == null) return;
             _lastShadowLightCount = activeShadowLights;
 
-            if (modernAOActive != _lastModernAOActive || modernUberPostActive != _lastModernUberActive)
+            if (modernAOActive != _lastModernAOActive || modernUberPostActive != _lastModernUberActive || froxelFogActive != _lastFroxelActive)
             {
                 _lastModernAOActive = modernAOActive;
                 _lastModernUberActive = modernUberPostActive;
+                _lastFroxelActive = froxelFogActive;
                 _dirty = true;
             }
 
@@ -139,6 +146,7 @@ namespace RaftAAALighting
             {
                 _origShadowProjection = QualitySettings.shadowProjection;
                 _origCascade4Split = QualitySettings.shadowCascade4Split;
+                _origShadowCascades = QualitySettings.shadowCascades;
                 _origPixelLightCount = QualitySettings.pixelLightCount;
                 _origReflectionIntensity = RenderSettings.reflectionIntensity;
                 _origReflectionBounces = RenderSettings.reflectionBounces;
@@ -222,6 +230,17 @@ namespace RaftAAALighting
                 if (QualitySettings.shadowProjection != ShadowProjection.StableFit)
                     QualitySettings.shadowProjection = ShadowProjection.StableFit;
 
+                int targetCascades = _cfg.SunShadowCascadesMode.Value;
+                if (targetCascades == 2 || targetCascades == 4)
+                {
+                    if (QualitySettings.shadowCascades != targetCascades)
+                        QualitySettings.shadowCascades = targetCascades;
+                }
+                else if (_dirty && _qualityCaptured && QualitySettings.shadowCascades != _origShadowCascades)
+                {
+                    QualitySettings.shadowCascades = _origShadowCascades;
+                }
+
                 if (QualitySettings.shadowCascades == 4)
                 {
                     // Tight Cascade 0 (4.5%) gives ultra-high texel density around the raft to prevent floor/wall sun leaks
@@ -229,11 +248,23 @@ namespace RaftAAALighting
                     if ((QualitySettings.shadowCascade4Split - targetSplit).sqrMagnitude > 0.0001f)
                         QualitySettings.shadowCascade4Split = targetSplit;
                 }
+                else if (QualitySettings.shadowCascades == 2)
+                {
+                    // 2-cascade High-FPS split: keep 22% near cascade razor-sharp around raft (Contact Shadows cover micro-details!)
+                    if (Mathf.Abs(QualitySettings.shadowCascade2Split - 0.22f) > 0.005f)
+                        QualitySettings.shadowCascade2Split = 0.22f;
+                }
             }
             else if (_dirty && _qualityCaptured)
             {
                 QualitySettings.shadowProjection = _origShadowProjection;
                 QualitySettings.shadowCascade4Split = _origCascade4Split;
+                if (_cfg.SunShadowCascadesMode.Value == 2)
+                    QualitySettings.shadowCascades = 2;
+                else if (_cfg.SunShadowCascadesMode.Value == 4)
+                    QualitySettings.shadowCascades = 4;
+                else
+                    QualitySettings.shadowCascades = _origShadowCascades;
             }
 
             // Locate main directional sun/moon light
@@ -562,9 +593,31 @@ namespace RaftAAALighting
 
         private void ApplyVolumetricOptimization(Camera cam)
         {
-            if (!_dirty || !_cfg.OptimizeVolumetricResolution.Value) return;
+            if (!_dirty) return;
             if (_cachedVLR == null) _cachedVLR = cam.GetComponent<VolumetricLightRenderer>();
-            if (_cachedVLR != null && _cachedVLR.Resolution != VolumetricLightRenderer.VolumtericResolution.Quarter)
+            if (_cachedVLR == null) return;
+
+            if (!_vlrCaptured)
+            {
+                _origVlrEnabled = _cachedVLR.enabled;
+                _vlrCaptured = true;
+            }
+
+            // CRITICAL 2K 144Hz FIX: When modern 3D Froxel Volumetric Fog is active, disable Raft's redundant
+            // legacy VolumetricLightRenderer so we never pay for TWO volumetric fog pipelines simultaneously (~0.6ms saved)!
+            if (_lastFroxelActive)
+            {
+                if (_cachedVLR.enabled)
+                    _cachedVLR.enabled = false;
+                return;
+            }
+
+            if (_cachedVLR.enabled != _origVlrEnabled)
+            {
+                _cachedVLR.enabled = _origVlrEnabled;
+            }
+
+            if (_cfg.OptimizeVolumetricResolution.Value && _cachedVLR.Resolution != VolumetricLightRenderer.VolumtericResolution.Quarter)
             {
                 _cachedVLR.Resolution = VolumetricLightRenderer.VolumtericResolution.Quarter;
                 // Reallocate quarter-res buffers immediately so VolumetricLightRenderer.OnRenderImage never hits a null _quarterDepthBuffer!

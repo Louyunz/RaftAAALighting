@@ -15,10 +15,18 @@ namespace RaftAAALighting
     /// </summary>
     public sealed class AtmosphereAndVolumetricsManager
     {
-        private const int FroxelW = 160;
-        private const int FroxelH = 90;
-        private const int FroxelD = 64;
+        private const int FroxelWHigh = 160;
+        private const int FroxelHHigh = 90;
+        private const int FroxelDHigh = 64;
+        private const int FroxelWPerf = 128;
+        private const int FroxelHPerf = 72;
+        private const int FroxelDPerf = 48;
         private const int MaxFroxelPointLights = 16;
+
+        private int _activeFroxelW = FroxelWPerf;
+        private int _activeFroxelH = FroxelHPerf;
+        private int _activeFroxelD = FroxelDPerf;
+        public bool AdaptiveDisableContactShadows { get; set; }
 
         // Contact Shadow shader IDs
         private static readonly int IdContactSunDirWorld = Shader.PropertyToID("_ContactSunDirWorld");
@@ -160,7 +168,7 @@ namespace RaftAAALighting
             }
 
             bool isDeferred = cam.actualRenderingPath == RenderingPath.DeferredShading;
-            bool wantContact = isDeferred && _cfg.EnableContactShadows.Value;
+            bool wantContact = isDeferred && _cfg.EnableContactShadows.Value && !AdaptiveDisableContactShadows;
             bool wantFroxel = _cfg.EnableFroxelVolumetricFog.Value && _froxelCS != null && _kernelInject >= 0 && SystemInfo.supportsComputeShaders;
 
             IsContactShadowsActive = wantContact;
@@ -224,11 +232,19 @@ namespace RaftAAALighting
 
                 EnsureFroxelVolumes();
 
-                Vector3 camFwd = cam.transform.forward;
-                Vector3 bl = ToUnitZRay(cam.ViewportPointToRay(new Vector3(0f, 0f, 0f)).direction, camFwd);
-                Vector3 br = ToUnitZRay(cam.ViewportPointToRay(new Vector3(1f, 0f, 0f)).direction, camFwd);
-                Vector3 tl = ToUnitZRay(cam.ViewportPointToRay(new Vector3(0f, 1f, 0f)).direction, camFwd);
-                Vector3 tr = ToUnitZRay(cam.ViewportPointToRay(new Vector3(1f, 1f, 0f)).direction, camFwd);
+                // Analytical unit-Z frustum corner rays (zero ViewportPointToRay overhead!)
+                Transform camTr = cam.transform;
+                Vector3 camFwd = camTr.forward;
+                Vector3 camRight = camTr.right;
+                Vector3 camUp = camTr.up;
+                float tanY = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * 0.5f);
+                float tanX = tanY * cam.aspect;
+                Vector3 rVec = camRight * tanX;
+                Vector3 uVec = camUp * tanY;
+                Vector3 bl = camFwd - rVec - uVec;
+                Vector3 br = camFwd + rVec - uVec;
+                Vector3 tl = camFwd - rVec + uVec;
+                Vector3 tr = camFwd + rVec + uVec;
 
                 float nearD = Mathf.Max(cam.nearClipPlane, 0.4f);
                 float maxD = 180f;
@@ -250,7 +266,7 @@ namespace RaftAAALighting
                 RenderTargetIdentifier prevVol = (_pingPong == 0) ? _idScatter1 : _idScatter0;
                 RenderTargetIdentifier currVol = (_pingPong == 0) ? _idScatter0 : _idScatter1;
 
-                _froxelCS.SetVector(IdFroxelGridSize, new Vector4(FroxelW, FroxelH, FroxelD, _frameIndex));
+                _froxelCS.SetVector(IdFroxelGridSize, new Vector4(_activeFroxelW, _activeFroxelH, _activeFroxelD, _frameIndex));
                 _froxelCS.SetVector(IdFroxelDepthParams, new Vector4(nearD, maxD, expP, _froxelHistoryValid ? 1f : 0f));
                 _froxelCS.SetVector(IdFroxelFrustumBL, bl);
                 _froxelCS.SetVector(IdFroxelFrustumBR, br);
@@ -277,11 +293,11 @@ namespace RaftAAALighting
                 _froxelCmd.Clear();
                 _froxelCmd.SetComputeTextureParam(_froxelCS, _kernelInject, IdPrevScatteringVolume, prevVol);
                 _froxelCmd.SetComputeTextureParam(_froxelCS, _kernelInject, IdOutScatteringVolume, currVol);
-                _froxelCmd.DispatchCompute(_froxelCS, _kernelInject, (FroxelW + 3) / 4, (FroxelH + 3) / 4, (FroxelD + 3) / 4);
+                _froxelCmd.DispatchCompute(_froxelCS, _kernelInject, (_activeFroxelW + 3) / 4, (_activeFroxelH + 3) / 4, (_activeFroxelD + 3) / 4);
 
                 _froxelCmd.SetComputeTextureParam(_froxelCS, _kernelAccum, IdCurrScatteringVolume, currVol);
                 _froxelCmd.SetComputeTextureParam(_froxelCS, _kernelAccum, IdOutAccumulatedVolume, _idAccum);
-                _froxelCmd.DispatchCompute(_froxelCS, _kernelAccum, (FroxelW + 7) / 8, (FroxelH + 7) / 8, 1);
+                _froxelCmd.DispatchCompute(_froxelCS, _kernelAccum, (_activeFroxelW + 7) / 8, (_activeFroxelH + 7) / 8, 1);
 
                 _froxelCmd.SetGlobalTexture(IdFroxelVolumeTex, _idAccum);
                 _froxelCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _atmoMat, 1);
@@ -427,11 +443,23 @@ namespace RaftAAALighting
 
         private void EnsureFroxelVolumes()
         {
-            if (_scatterVol0 != null && _scatterVol1 != null && _accumVol != null) return;
+            bool perfGrid = _cfg.FroxelHighPerformanceGrid.Value;
+            int targetW = perfGrid ? FroxelWPerf : FroxelWHigh;
+            int targetH = perfGrid ? FroxelHPerf : FroxelHHigh;
+            int targetD = perfGrid ? FroxelDPerf : FroxelDHigh;
 
-            _scatterVol0 = CreateVolume3D("RaftAAA_FroxelScatter0");
-            _scatterVol1 = CreateVolume3D("RaftAAA_FroxelScatter1");
-            _accumVol = CreateVolume3D("RaftAAA_FroxelAccum");
+            if (_scatterVol0 != null && _scatterVol1 != null && _accumVol != null &&
+                _activeFroxelW == targetW && _activeFroxelH == targetH && _activeFroxelD == targetD)
+                return;
+
+            ReleaseFroxelVolumes();
+            _activeFroxelW = targetW;
+            _activeFroxelH = targetH;
+            _activeFroxelD = targetD;
+
+            _scatterVol0 = CreateVolume3D("RaftAAA_FroxelScatter0", targetW, targetH, targetD);
+            _scatterVol1 = CreateVolume3D("RaftAAA_FroxelScatter1", targetW, targetH, targetD);
+            _accumVol = CreateVolume3D("RaftAAA_FroxelAccum", targetW, targetH, targetD);
 
             _idScatter0 = new RenderTargetIdentifier(_scatterVol0);
             _idScatter1 = new RenderTargetIdentifier(_scatterVol1);
@@ -439,12 +467,12 @@ namespace RaftAAALighting
             _froxelHistoryValid = false;
         }
 
-        private static RenderTexture CreateVolume3D(string name)
+        private static RenderTexture CreateVolume3D(string name, int w, int h, int d)
         {
-            RenderTexture rt = new RenderTexture(FroxelW, FroxelH, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            RenderTexture rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             rt.name = name;
             rt.dimension = TextureDimension.Tex3D;
-            rt.volumeDepth = FroxelD;
+            rt.volumeDepth = d;
             rt.enableRandomWrite = true;
             rt.filterMode = FilterMode.Bilinear;
             rt.wrapMode = TextureWrapMode.Clamp;

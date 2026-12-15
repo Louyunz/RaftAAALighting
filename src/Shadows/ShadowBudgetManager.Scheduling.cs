@@ -32,7 +32,7 @@ namespace RaftAAALighting
             int realtimeCap = canUseCache
                 ? Mathf.Clamp(_cfg.MaxRealtimeShadowLights.Value, 1, 16)
                 : totalBudget;
-            float rtRadius = canUseCache ? Mathf.Clamp(_cfg.RealtimeShadowRadius.Value, 0f, 35f) : 9999f;
+            float rtRadius = canUseCache ? Mathf.Clamp(_cfg.RealtimeShadowRadius.Value * Mathf.Clamp01(AdaptiveRealtimeRadiusScale), 0f, 35f) : 9999f;
             float transWidth = canUseCache ? Mathf.Clamp(_cfg.RealtimeCacheTransitionWidth.Value, 0f, 10f) : 0f;
             float rtOuterRadius = rtRadius + transWidth;
             bool raftOnly = _cfg.RaftLightsOnly.Value;

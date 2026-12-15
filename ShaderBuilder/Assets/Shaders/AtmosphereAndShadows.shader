@@ -55,29 +55,29 @@ Shader "RaftAAA/AtmosphereAndShadows"
     }
 
     // =========================================================================
-    // Pass 0: Screen-Space Contact Shadows (12-step jittered raymarch toward sun)
+    // Pass 0: Screen-Space Contact Shadows (8-step clip-space linear raymarch + ROP discard)
     // =========================================================================
     half4 fragContactShadows(v2f i) : SV_Target
     {
         float intensity = _ContactSunDirWorld.w * _ContactShadowParams.w;
         if (intensity <= 0.005)
-            return half4(1.0h, 1.0h, 1.0h, 1.0h);
+            discard;
 
         float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
         float lin01 = Linear01Depth(rawDepth);
         if (lin01 >= 0.9985)
-            return half4(1.0h, 1.0h, 1.0h, 1.0h);
+            discard;
 
         float viewZ = LinearEyeDepth(rawDepth);
         float maxDist = _ContactShadowParams.x;
         if (viewZ >= maxDist || viewZ <= _ContactProjInfo.z * 1.1)
-            return half4(1.0h, 1.0h, 1.0h, 1.0h);
+            discard;
 
         // Skip backfaces (already in diffuse shadow -> avoids double-darkening!)
         float3 worldNormal = normalize(tex2D(_CameraGBufferTexture2, i.uv).xyz * 2.0 - 1.0);
         float ndl = dot(worldNormal, _ContactSunDirWorld.xyz);
         if (ndl <= 0.03)
-            return half4(1.0h, 1.0h, 1.0h, 1.0h);
+            discard;
 
         // Reconstruct Unity view-space position (+X right, +Y up, -Z forward)
         float2 ndc = i.uv * 2.0 - 1.0;
@@ -87,20 +87,26 @@ Shader "RaftAAA/AtmosphereAndShadows"
         float rayLen = _ContactSunDirView.w * lerp(0.55, 1.35, saturate(viewZ / maxDist));
         float3 rayDir = _ContactSunDirView.xyz;
 
-        const int STEPS = 12;
+        const int STEPS = 8;
         float stepSize = rayLen / (float)STEPS;
         float jitter = IGN(i.pos.xy, _ContactShadowParams.z);
 
-        // Small surface normal/view bias to prevent self-shadow acne on flat planks
+        // Project start & end ONCE into clip space (eliminates 8 per-step 4x4 matrix multiplies!)
         float3 startPos = viewPos + rayDir * (stepSize * (0.35 + jitter * 0.65));
+        float3 endPos   = startPos + rayDir * (rayLen - stepSize);
+        float4 clipStart = mul(_ContactViewToProj, float4(startPos, 1.0));
+        float4 clipEnd   = mul(_ContactViewToProj, float4(endPos, 1.0));
+        if (clipStart.w <= 0.001) discard;
+
         float thickness = _ContactShadowParams.y * lerp(0.75, 2.2, saturate(viewZ / maxDist));
+        float invStepsMinus1 = 1.0 / (float)(STEPS - 1);
 
         float occ = 0.0;
         [unroll]
         for (int s = 0; s < STEPS; s++)
         {
-            float3 samplePos = startPos + rayDir * (stepSize * (float)s);
-            float4 clipPos = mul(_ContactViewToProj, float4(samplePos, 1.0));
+            float fracT = (float)s * invStepsMinus1;
+            float4 clipPos = lerp(clipStart, clipEnd, fracT);
             if (clipPos.w <= 0.001) break;
 
             float2 sampleUV = (clipPos.xy / clipPos.w) * 0.5 + 0.5;
@@ -108,23 +114,27 @@ Shader "RaftAAA/AtmosphereAndShadows"
 
             float sampleRawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, sampleUV);
             float sceneZ = LinearEyeDepth(sampleRawDepth);
-            float rayZ = -samplePos.z;
+            float rayZ = -lerp(startPos.z, endPos.z, fracT);
 
             float depthDiff = rayZ - sceneZ;
             if (depthDiff > 0.012 && depthDiff < thickness)
             {
-                // Soft edge fade near end of ray and thickness boundary
                 float stepFade = 1.0 - ((float)s / (float)STEPS);
                 float thickFade = 1.0 - smoothstep(thickness * 0.65, thickness, depthDiff);
                 occ = max(occ, stepFade * thickFade);
-                if (occ > 0.95) break;
+                if (occ > 0.92) break;
             }
         }
+
+        if (occ <= 0.005)
+            discard;
 
         // Smooth distance & grazing-angle fade
         float distFade = 1.0 - smoothstep(maxDist * 0.65, maxDist, viewZ);
         float ndlFade = smoothstep(0.03, 0.18, ndl);
         float shadow = 1.0 - saturate(occ * intensity * distFade * ndlFade);
+        if (shadow >= 0.996)
+            discard;
         return half4(shadow.xxx, 1.0h);
     }
 
@@ -156,6 +166,8 @@ Shader "RaftAAA/AtmosphereAndShadows"
         float strength = _FroxelApplyDepthParams.w * (isSky ? _FroxelApplyFlags.y : 1.0);
         float3 scatter = fog.rgb * strength;
         float trans = lerp(1.0, saturate(fog.a), strength);
+        if (trans > 0.997 && (scatter.r + scatter.g + scatter.b) < 0.0008)
+            discard;
 
         return half4(max(scatter, 0.0), saturate(trans));
     }

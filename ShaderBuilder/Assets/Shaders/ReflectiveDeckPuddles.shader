@@ -145,19 +145,21 @@ Shader "RaftAAA/ReflectiveDeckPuddles"
                 return grad * (0.11 * rainAmount);
             }
 
-            // 16-step screen-space raymarch reflection against _CameraDepthTexture & _RaftAAA_PuddleSceneTex
+            // Configurable screen-space raymarch reflection against _CameraDepthTexture & _RaftAAA_PuddleSceneTex
             half4 TracePuddleSSR(float3 worldPos, float3 reflDir, float startEyeZ, out float hitMask)
             {
                 hitMask = 0.0;
 
+                int maxSteps = (_PuddleShapeParams.y > 0.5) ? clamp((int)_PuddleShapeParams.y, 6, 16) : 12;
                 float3 prevPos = worldPos;
-                float stepLen = 0.14;
+                float stepLen = (maxSteps <= 10) ? 0.19 : 0.14;
 
                 [loop]
                 for (int s = 0; s < 16; s++)
                 {
+                    if (s >= maxSteps) break;
                     float3 curPos = prevPos + reflDir * stepLen;
-                    stepLen *= 1.20;
+                    stepLen *= 1.22;
 
                     float4 clipPos = UnityWorldToClipPos(curPos);
                     if (clipPos.w <= 0.05) break;

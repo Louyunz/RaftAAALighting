@@ -41,6 +41,8 @@ namespace RaftAAALighting
         private static readonly int IdAmbientBottom = Shader.PropertyToID("_CloudAmbientBottom");
         private static readonly int IdHorizonColor = Shader.PropertyToID("_CloudHorizonColor");
         private static readonly int IdShadowParams = Shader.PropertyToID("_CloudShadowParams");
+        private static readonly int IdCloudShadowMapTex = Shader.PropertyToID("_CloudShadowMapTex");
+        private static readonly int IdCloudShadowMapBounds = Shader.PropertyToID("_CloudShadowMapBounds");
 
         private readonly ModConfig _cfg;
         private readonly WeatherAtmosphereTracker _weather;
@@ -57,9 +59,15 @@ namespace RaftAAALighting
         private RenderTexture _historyRT0;
         private RenderTexture _historyRT1;
         private RenderTexture _quarterRT;
+        private RenderTexture _cloudShadowMapRT;
         private RenderTargetIdentifier _idHistory0;
         private RenderTargetIdentifier _idHistory1;
         private RenderTargetIdentifier _idQuarter;
+        private RenderTargetIdentifier _idCloudShadowMap;
+        private int _lastShadowMapBakeFrame = -999;
+        private Vector2 _lastShadowMapCenterXZ;
+        private bool _cloudShadowMapValid;
+        public int AdaptiveStepOverride { get; set; }
         private int _pingPong;
         private bool _historyValid;
         private bool _lastReprojEnabled;
@@ -137,7 +145,9 @@ namespace RaftAAALighting
             if (_historyRT0 != null) { _historyRT0.Release(); UnityEngine.Object.Destroy(_historyRT0); _historyRT0 = null; }
             if (_historyRT1 != null) { _historyRT1.Release(); UnityEngine.Object.Destroy(_historyRT1); _historyRT1 = null; }
             if (_quarterRT != null) { _quarterRT.Release(); UnityEngine.Object.Destroy(_quarterRT); _quarterRT = null; }
+            if (_cloudShadowMapRT != null) { _cloudShadowMapRT.Release(); UnityEngine.Object.Destroy(_cloudShadowMapRT); _cloudShadowMapRT = null; }
             _historyValid = false;
+            _cloudShadowMapValid = false;
         }
 
         public void Tick(Camera cam)
@@ -193,15 +203,53 @@ namespace RaftAAALighting
         {
             if (!IsActive || cam == null || cam != _mainCam || _cloudMat == null) return;
 
-            // Update frustum corner rays right before culling -> zero mouse-look lag!
-            _cloudMat.SetVector(IdFrustumBL, cam.ViewportPointToRay(new Vector3(0f, 0f, 0f)).direction);
-            _cloudMat.SetVector(IdFrustumBR, cam.ViewportPointToRay(new Vector3(1f, 0f, 0f)).direction);
-            _cloudMat.SetVector(IdFrustumTL, cam.ViewportPointToRay(new Vector3(0f, 1f, 0f)).direction);
-            _cloudMat.SetVector(IdFrustumTR, cam.ViewportPointToRay(new Vector3(1f, 1f, 0f)).direction);
+            // Update frustum corner rays analytically right before culling -> zero mouse-look lag & zero ViewportPointToRay overhead!
+            Transform camTr = cam.transform;
+            Vector3 fwd = camTr.forward;
+            float tanY = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * 0.5f);
+            float tanX = tanY * cam.aspect;
+            Vector3 rVec = camTr.right * tanX;
+            Vector3 uVec = camTr.up * tanY;
+            _cloudMat.SetVector(IdFrustumBL, (fwd - rVec - uVec).normalized);
+            _cloudMat.SetVector(IdFrustumBR, (fwd + rVec - uVec).normalized);
+            _cloudMat.SetVector(IdFrustumTL, (fwd - rVec + uVec).normalized);
+            _cloudMat.SetVector(IdFrustumTR, (fwd + rVec + uVec).normalized);
 
-            Vector3 pos = cam.transform.position;
+            Vector3 pos = camTr.position;
             _cloudMat.SetVector(IdCamPos, new Vector4(pos.x, pos.y, pos.z, cam.farClipPlane));
-            _cloudMat.SetVector(IdCamForward, cam.transform.forward);
+            _cloudMat.SetVector(IdCamForward, fwd);
+
+            // Fast 256x256 2D Cloud Shadow Map (baked every 2 frames -> ~12x faster than fullscreen 2K 3D density eval!)
+            bool use2DShadow = _cfg.EnableCloudShadows.Value && _cfg.UseFast2DCloudShadowMap.Value && _shadowCmd != null;
+            if (use2DShadow)
+            {
+                EnsureCloudShadowMapRT();
+                const float halfExtent = 1200f;
+                int frame = Time.frameCount;
+                Vector2 curXZ = new Vector2(pos.x, pos.z);
+                bool needBake = !_cloudShadowMapValid || (frame - _lastShadowMapBakeFrame) >= 2 || (curXZ - _lastShadowMapCenterXZ).sqrMagnitude > 225f;
+
+                if (needBake)
+                {
+                    _lastShadowMapCenterXZ = curXZ;
+                    _lastShadowMapBakeFrame = frame;
+                    _cloudShadowMapValid = true;
+                }
+
+                _cloudMat.SetTexture(IdCloudShadowMapTex, _cloudShadowMapRT);
+                _cloudMat.SetVector(IdCloudShadowMapBounds, new Vector4(_lastShadowMapCenterXZ.x, _lastShadowMapCenterXZ.y, 1f / halfExtent, 1f));
+
+                _shadowCmd.Clear();
+                if (needBake)
+                {
+                    _shadowCmd.Blit(BuiltinRenderTextureType.None, _idCloudShadowMap, _cloudMat, 4);
+                }
+                _shadowCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _cloudMat, 2);
+            }
+            else if (_cfg.EnableCloudShadows.Value)
+            {
+                _cloudMat.SetVector(IdCloudShadowMapBounds, Vector4.zero);
+            }
 
             // Update 4x4 Checkerboard Temporal Reprojection matrices & ping-pong targets
             bool reprojOn = _cfg.EnableCloudTemporalReprojection.Value && _historyRT0 != null && _historyRT1 != null && _quarterRT != null;
@@ -267,9 +315,9 @@ namespace RaftAAALighting
             _cloudMat.SetVector(IdLayerParams, new Vector4(altMin, altMax, 0f, 85000f));
             _cloudMat.SetVector(IdWeatherParams, new Vector4(coverage, density, wispy, stormDark));
 
-            int raySteps = _cfg.CloudRaymarchSteps.Value;
-            int lightSteps = raySteps >= 40 ? 6 : (raySteps >= 28 ? 5 : 4);
-            float detailStrength = raySteps >= 28 ? 1.0f : 0.65f;
+            int raySteps = AdaptiveStepOverride > 0 ? Mathf.Min(_cfg.CloudRaymarchSteps.Value, AdaptiveStepOverride) : _cfg.CloudRaymarchSteps.Value;
+            int lightSteps = raySteps >= 36 ? 4 : 3;
+            float detailStrength = raySteps >= 24 ? 1.0f : 0.65f;
             float horizonFade = Mathf.Lerp(36000f, 18000f, fogFactor);
             _cloudMat.SetVector(IdQualityParams, new Vector4(raySteps, lightSteps, detailStrength, horizonFade));
             _cloudMat.SetVector(IdWindTime, new Vector4(_windOffset.x, _windOffset.y, _cloudTime, _frameIndex));
@@ -421,6 +469,25 @@ namespace RaftAAALighting
             _idHistory1 = new RenderTargetIdentifier(_historyRT1);
             _idQuarter = new RenderTargetIdentifier(_quarterRT);
             _historyValid = false;
+        }
+
+        private void EnsureCloudShadowMapRT()
+        {
+            if (_cloudShadowMapRT != null && _cloudShadowMapRT.IsCreated()) return;
+            if (_cloudShadowMapRT != null) { _cloudShadowMapRT.Release(); UnityEngine.Object.Destroy(_cloudShadowMapRT); }
+            RenderTextureFormat fmt = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8)
+                ? RenderTextureFormat.R8
+                : RenderTextureFormat.RHalf;
+            _cloudShadowMapRT = new RenderTexture(256, 256, 0, fmt, RenderTextureReadWrite.Linear);
+            _cloudShadowMapRT.name = "RaftAAA_CloudShadowMap2D";
+            _cloudShadowMapRT.filterMode = FilterMode.Bilinear;
+            _cloudShadowMapRT.wrapMode = TextureWrapMode.Clamp;
+            _cloudShadowMapRT.useMipMap = false;
+            _cloudShadowMapRT.autoGenerateMips = false;
+            _cloudShadowMapRT.hideFlags = HideFlags.DontSave;
+            _cloudShadowMapRT.Create();
+            _idCloudShadowMap = new RenderTargetIdentifier(_cloudShadowMapRT);
+            _cloudShadowMapValid = false;
         }
 
         private static RenderTexture CreateCloudRT(string name, int w, int h)

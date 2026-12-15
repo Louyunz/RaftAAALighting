@@ -80,17 +80,14 @@ Shader "RaftAAA/CachedPointLightDeferred"
             return lerp(1.0h, lit, (half)strength);
         }
 
-        // 8-tap cube-corner PCF scaled by distance (paired with Point-filtered RFloat cubemap -> zero bilinear depth-bleed!)
+        // 4-tap symmetric tetrahedral PCF scaled by distance (50% fewer texCUBE fetches than 8-tap cube corners,
+        // paired with Point-filtered RHalf cubemap -> crisp soft shadows at half the VRAM bandwidth!)
         float r = pcfRadius * max(dist, 0.5);
         half litSum = 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r,  r,  r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r,  r,  r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r, -r,  r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r, -r,  r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r,  r, -r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r,  r, -r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r, -r, -r)).r) ? 0.125h : 0.0h;
-        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r, -r, -r)).r) ? 0.125h : 0.0h;
+        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r,  r,  r)).r) ? 0.25h : 0.0h;
+        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3( r, -r, -r)).r) ? 0.25h : 0.0h;
+        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r,  r, -r)).r) ? 0.25h : 0.0h;
+        litSum += (sampleDist01 <= texCUBE(_CachedShadowCube, sampleLocal + float3(-r, -r,  r)).r) ? 0.25h : 0.0h;
         return lerp(1.0h, litSum, (half)strength);
     }
 

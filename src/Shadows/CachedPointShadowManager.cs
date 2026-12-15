@@ -100,6 +100,7 @@ namespace RaftAAALighting
         public int TotalBakedCubemaps { get { return _slots.Count; } }
         public int LastFrameBakedFaces { get; private set; }
         public bool JustCompletedWarmup { get; private set; }
+        public float AdaptivePcfMaxDistOverride { get; set; }
 
         public CachedPointShadowManager(ModConfig cfg)
         {
@@ -359,21 +360,27 @@ namespace RaftAAALighting
                 }
             }
 
+            GeometryUtility.CalculateFrustumPlanes(mainCam, _frustumPlanes);
+            Vector3 camPos = mainCam.transform.position;
+
             // 1. On-demand face baking (0 faces/frame in steady state!)
-            BakeDirtyFaces(anchor);
+            BakeDirtyFaces(anchor, camPos);
 
             // 2. Attach & rebuild deferred CommandBuffer
             EnsureCommandBufferAttached(mainCam);
             _cmd.Clear();
 
-            GeometryUtility.CalculateFrustumPlanes(mainCam, _frustumPlanes);
             Matrix4x4 anchorW2L = anchor != null ? anchor.worldToLocalMatrix : Matrix4x4.identity;
             bool isLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
             bool useGammaEncodedIntensity = isLinear && !GraphicsSettings.lightsUseLinearIntensity;
             int passIdx = mainCam.allowHDR ? 0 : 1;
             float depthBias = _cfg.PointShadowBias.Value;
             float normalBias = _cfg.PointShadowNormalBias.Value;
-            float pcfRadius = _cfg.UseSoftPointShadows.Value ? 0.0055f : 0f;
+            float basePcfRadius = _cfg.UseSoftPointShadows.Value ? 0.0055f : 0f;
+            float softPcfMaxDist = _cfg.CachedShadowSoftPcfMaxDistance.Value;
+            if (AdaptivePcfMaxDistOverride >= 0f)
+                softPcfMaxDist = Mathf.Min(softPcfMaxDist, AdaptivePcfMaxDistOverride);
+            float softPcfMaxDistSq = softPcfMaxDist * softPcfMaxDist;
 
             int drawnCount = 0;
 
@@ -414,6 +421,9 @@ namespace RaftAAALighting
                     bCol = col.b * mult;
                 }
                 float invRange = 1f / range;
+                // Distance-adaptive PCF LOD: 4-tap tetrahedral PCF nearby, ultra-fast 1-tap lookup beyond softPcfMaxDist!
+                float lightDistSq = (pos - camPos).sqrMagnitude;
+                float pcfRadius = (basePcfRadius > 0f && lightDistSq <= softPcfMaxDistSq) ? basePcfRadius : 0f;
 
                 slot.MPB.Clear();
                 slot.MPB.SetTexture(PropCachedShadowCube, slot.CubeRT);
@@ -435,7 +445,7 @@ namespace RaftAAALighting
             ActiveCachedLightCount = drawnCount;
         }
 
-        private void BakeDirtyFaces(Transform anchor)
+        private void BakeDirtyFaces(Transform anchor, Vector3 camPos)
         {
             // Find whether any active slot needs baking; prefer atomic 6-face bakes (1 light/frame max) so a single
             // cubemap NEVER splits stale & fresh faces across frames!
@@ -444,8 +454,11 @@ namespace RaftAAALighting
             for (int i = 0; i < _slotKeys.Count; i++)
             {
                 CachedSlot s;
-                if (_slots.TryGetValue(_slotKeys[i], out s) && s.ActiveThisFrame && s.NextFaceToBake < 6)
+                if (_slots.TryGetValue(_slotKeys[i], out s) && s.ActiveThisFrame && s.NextFaceToBake < 6 && s.Light != null)
                 {
+                    Vector3 lp = s.Light.transform.position;
+                    if ((lp - camPos).sqrMagnitude > 625f && !IsSphereInFrustum(lp, s.Light.range))
+                        continue;
                     anyDirty = true;
                     if (!s.HasFullBake || s.NeedsAtomicFullBake) anyAtomic = true;
                 }
@@ -485,6 +498,9 @@ namespace RaftAAALighting
 
                 Vector3 lightWorldPos = l.transform.position;
                 float range = l.range;
+                // Defer baking off-screen distant lights (>25m) until they enter view or get closer
+                if ((lightWorldPos - camPos).sqrMagnitude > 625f && !IsSphereInFrustum(lightWorldPos, range))
+                    continue;
                 float cullRadiusSq = (range + 1.5f) * (range + 1.5f);
 
                 _temporarilyDisabled.Clear();

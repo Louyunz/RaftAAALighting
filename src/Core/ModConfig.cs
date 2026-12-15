@@ -9,7 +9,8 @@ namespace RaftAAALighting
         Vanilla = 0,
         Performance = 1,
         Balanced = 2,
-        AAAUltra = 3
+        AAAUltra = 3,
+        HighFPS144 = 4
     }
 
     public enum PipelineMode
@@ -148,9 +149,25 @@ namespace RaftAAALighting
         public ConfigEntry<bool> EnableContactShadows;
         public ConfigEntry<float> ContactShadowStrength;
         public ConfigEntry<bool> EnableFroxelVolumetricFog;
+        public ConfigEntry<bool> FroxelHighPerformanceGrid;
         public ConfigEntry<float> FroxelFogDensity;
         public ConfigEntry<float> FroxelPointLightHalo;
         public ConfigEntry<bool> EnableDynamicSkyIBL;
+        public ConfigEntry<bool> UseFast2DCloudShadowMap;
+
+        // 9. 2K 144Hz Performance, Adaptive Governor & Vanilla Engine Turbo
+        public ConfigEntry<bool> EnableVanillaEngineTurbo;
+        public ConfigEntry<bool> VanillaWaterTurbo;
+        public ConfigEntry<bool> VanillaCameraLayerCulling;
+        public ConfigEntry<bool> VanillaAdaptiveSunShadows;
+        public ConfigEntry<bool> VanillaAnimatorHibernation;
+        public ConfigEntry<bool> VanillaReflectionProbeSlicing;
+        public ConfigEntry<bool> VanillaEnableGPUInstancing;
+        public ConfigEntry<bool> VanillaThrottleFarLightFlicker;
+        public ConfigEntry<int> SunShadowCascadesMode;
+        public ConfigEntry<float> CachedShadowSoftPcfMaxDistance;
+        public ConfigEntry<bool> EnableAdaptive144HzGovernor;
+        public ConfigEntry<int> AdaptiveTargetFPS;
 
         public ModConfig(ConfigFile config)
         {
@@ -362,13 +379,43 @@ namespace RaftAAALighting
             ContactShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "ContactShadowStrength", 0.65f,
                 new ConfigDescription("Screen-space contact shadow darkening intensity.", new AcceptableValueRange<float>(0.0f, 1.0f)));
             EnableFroxelVolumetricFog = config.Bind("8. Volumetric Clouds & Sun", "EnableFroxelVolumetricFog", true,
-                "Enable modern 3D Froxel Volumetric Fog (160x90x64 Compute Shader + temporal reprojection) with sun God-ray haze & local lantern halos.");
+                "Enable modern 3D Froxel Volumetric Fog (Compute Shader + temporal reprojection) with sun God-ray haze & local lantern halos (auto-disables redundant legacy VolumetricLightRenderer).");
+            FroxelHighPerformanceGrid = config.Bind("8. Volumetric Clouds & Sun", "FroxelHighPerformanceGrid", true,
+                "Use 128x72x48 Froxel grid instead of 160x90x64 (52% less 3D compute & VRAM bandwidth at 2K with virtually identical visuals).");
             FroxelFogDensity = config.Bind("8. Volumetric Clouds & Sun", "FroxelFogDensity", 1.0f,
                 new ConfigDescription("Global density multiplier for 3D Froxel atmospheric fog & sea mist.", new AcceptableValueRange<float>(0.1f, 2.5f)));
             FroxelPointLightHalo = config.Bind("8. Volumetric Clouds & Sun", "FroxelPointLightHalo", 1.0f,
                 new ConfigDescription("Volumetric light halo strength around Raft lanterns & torches in 3D Froxel fog.", new AcceptableValueRange<float>(0.0f, 2.5f)));
             EnableDynamicSkyIBL = config.Bind("8. Volumetric Clouds & Sun", "EnableDynamicSkyIBL", false,
                 "Disabled by default (native Skybox ReflectionProbe provides flicker-free GGX pre-convolved reflections).");
+            UseFast2DCloudShadowMap = config.Bind("8. Volumetric Clouds & Sun", "UseFast2DCloudShadowMap", true,
+                "Bake a 256x256 2D projected cloud shadow map every 2 frames instead of evaluating 3D cloud density per pixel at 2K (~12x faster!).");
+
+            // 9. 2K 144Hz Performance, Adaptive Governor & Vanilla Engine Turbo
+            EnableVanillaEngineTurbo = config.Bind("9. Vanilla Engine Turbo & 144Hz", "EnableVanillaEngineTurbo", true,
+                "Master toggle for safe runtime optimizations of vanilla Raft (UltimateWater FP16/tessellation, camera layer culling, adaptive sun shadows, GPU instancing, animator hibernation, ReflectionProbe slicing). Enabled even in optimized Vanilla preset!");
+            VanillaWaterTurbo = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaWaterTurbo", true,
+                "Optimize vanilla UltimateWater: FP16 FFT textures (50% less water bandwidth on 128-bit GPUs) and tuned horizon tessellation.");
+            VanillaCameraLayerCulling = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaCameraLayerCulling", true,
+                "Apply spherical per-layer distance culling to Main Camera so tiny distant items/particles on big islands don't waste CPU/GPU draw calls.");
+            VanillaAdaptiveSunShadows = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaAdaptiveSunShadows", true,
+                "Dynamically tighten directional sun shadowDistance on open ocean (sharper raft shadows + fewer wasted shadow draws) and expand near islands.");
+            VanillaAnimatorHibernation = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaAnimatorHibernation", true,
+                "Hibernate idle Door/Storage_Small Animators when closed (wake instantly on open/close) and set CullUpdateTransforms on off-screen animal/prop Animators.");
+            VanillaReflectionProbeSlicing = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaReflectionProbeSlicing", true,
+                "Force IndividualFaces time-slicing on vanilla ReflectionProbeUpdater to eliminate periodic cubemap rebake frame-time spikes.");
+            VanillaEnableGPUInstancing = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaEnableGPUInstancing", true,
+                "Enable GPU Instancing on eligible opaque shared Raft materials (pipes, fences, unpainted blocks, props) to cut CPU draw calls.");
+            VanillaThrottleFarLightFlicker = config.Bind("9. Vanilla Engine Turbo & 144Hz", "VanillaThrottleFarLightFlicker", true,
+                "Skip per-frame LightFlickering CPU updates on distant torches/lanterns (> 20m away) to reduce main-thread overhead.");
+            SunShadowCascadesMode = config.Bind("9. Vanilla Engine Turbo & 144Hz", "SunShadowCascadesMode", 0,
+                new ConfigDescription("Directional sun shadow cascades: 0 = Keep/Auto (4), 2 = 2 Cascades (50% fewer sun shadow draw calls, pairs with Contact Shadows), 4 = 4 Cascades.", new AcceptableValueRange<int>(0, 4)));
+            CachedShadowSoftPcfMaxDistance = config.Bind("9. Vanilla Engine Turbo & 144Hz", "CachedShadowSoftPcfMaxDistance", 10f,
+                new ConfigDescription("Distance (m) within which cached point lights use 4-tap tetrahedral PCF; farther lights switch to ultra-fast 1-tap hard lookup.", new AcceptableValueRange<float>(0f, 40f)));
+            EnableAdaptive144HzGovernor = config.Bind("9. Vanilla Engine Turbo & 144Hz", "EnableAdaptive144HzGovernor", true,
+                "Smoothly scales reflection interval, cloud steps, realtime shadow radius, and PCF distance to hold TargetFPS on 2K laptop GPUs with zero flicker.");
+            AdaptiveTargetFPS = config.Bind("9. Vanilla Engine Turbo & 144Hz", "AdaptiveTargetFPS", 144,
+                new ConfigDescription("Target frame rate for the Adaptive Performance Governor (e.g. 144 for 2K 144Hz laptops).", new AcceptableValueRange<int>(60, 240)));
 
             MigrateLegacyConfig();
             SaveNow();

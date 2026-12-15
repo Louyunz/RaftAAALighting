@@ -13,7 +13,7 @@ namespace RaftAAALighting
     {
         public const string PluginGuid = "com.raft.aaalighting";
         public const string PluginName = "Raft AAA Lighting & Shadow Fix";
-        public const string PluginVersion = "5.1.0";
+        public const string PluginVersion = "5.2.0";
 
         internal static RaftAAALightingPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
@@ -29,6 +29,8 @@ namespace RaftAAALighting
         internal VolumetricCloudManager VolumetricClouds { get; private set; }
         internal MaterialRefinementManager Materials { get; private set; }
         internal WaterEnhancementManager Water { get; private set; }
+        internal VanillaEngineTurboManager VanillaTurbo { get; private set; }
+        internal AdaptivePerformanceGovernor Governor { get; private set; }
         internal ConfigOverlayUI OverlayUI { get; private set; }
 
         private Harmony _harmony;
@@ -49,7 +51,9 @@ namespace RaftAAALighting
             VolumetricClouds = new VolumetricCloudManager(ModCfg, Weather);
             Materials = new MaterialRefinementManager(ModCfg, Weather, RainOcclusion);
             Water = new WaterEnhancementManager(ModCfg, Weather);
-            OverlayUI = new ConfigOverlayUI(ModCfg, Shadows, Pipeline, VolumetricClouds, Materials, Water, Weather, RainOcclusion, DeckPuddles);
+            VanillaTurbo = new VanillaEngineTurboManager(ModCfg);
+            Governor = new AdaptivePerformanceGovernor(ModCfg, Shadows, VolumetricClouds, Water, Atmosphere, DeckPuddles);
+            OverlayUI = new ConfigOverlayUI(ModCfg, Shadows, Pipeline, VolumetricClouds, Materials, Water, Weather, RainOcclusion, DeckPuddles, VanillaTurbo, Governor);
 
             SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -102,6 +106,7 @@ namespace RaftAAALighting
                 }
                 if (DeckPuddles != null) DeckPuddles.Dispose();
                 if (Water != null) Water.Restore();
+                if (VanillaTurbo != null) VanillaTurbo.Dispose();
                 if (_harmony != null) _harmony.UnpatchSelf();
             }
             catch { }
@@ -119,6 +124,8 @@ namespace RaftAAALighting
             VolumetricClouds.OnSceneLoaded();
             Materials.OnSceneLoaded();
             Water.OnSceneLoaded();
+            VanillaTurbo.OnSceneLoaded();
+            Governor.Reset();
         }
 
         private void Update()
@@ -132,11 +139,13 @@ namespace RaftAAALighting
             Camera cam = Camera.main;
             if (cam == null) return;
 
+            Governor.Tick();
+            VanillaTurbo.Tick(cam);
             RainOcclusion.Tick(cam);
             Shadows.Tick(cam);
             ModernPost.Tick(cam);
             Atmosphere.Tick(cam);
-            Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights, ModernPost.IsModernAOActive, ModernPost.IsModernUberPostActive);
+            Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights, ModernPost.IsModernAOActive, ModernPost.IsModernUberPostActive, Atmosphere.IsFroxelFogActive);
             VolumetricClouds.Tick(cam);
             Materials.Tick(cam);
             DeckPuddles.Tick(cam);
@@ -221,9 +230,12 @@ namespace RaftAAALighting
         private static void Door_Open_Postfix(Door __instance)
         {
             var inst = RaftAAALightingPlugin.Instance;
-            if (inst != null && inst.Shadows != null && __instance != null)
+            if (inst != null && __instance != null)
             {
-                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
+                if (inst.VanillaTurbo != null)
+                    inst.VanillaTurbo.WakeAnimatorFor(__instance, 1.35f);
+                if (inst.Shadows != null)
+                    inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
             }
         }
 
@@ -232,9 +244,12 @@ namespace RaftAAALighting
         private static void Door_Close_Postfix(Door __instance)
         {
             var inst = RaftAAALightingPlugin.Instance;
-            if (inst != null && inst.Shadows != null && __instance != null)
+            if (inst != null && __instance != null)
             {
-                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
+                if (inst.VanillaTurbo != null)
+                    inst.VanillaTurbo.WakeAnimatorFor(__instance, 1.35f);
+                if (inst.Shadows != null)
+                    inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.5f, 0.90f);
             }
         }
 
@@ -252,9 +267,12 @@ namespace RaftAAALighting
         private static void Storage_Open_Postfix(Storage_Small __instance)
         {
             var inst = RaftAAALightingPlugin.Instance;
-            if (inst != null && inst.Shadows != null && __instance != null)
+            if (inst != null && __instance != null)
             {
-                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
+                if (inst.VanillaTurbo != null)
+                    inst.VanillaTurbo.WakeAnimatorFor(__instance, 1.20f);
+                if (inst.Shadows != null)
+                    inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
             }
         }
 
@@ -263,9 +281,12 @@ namespace RaftAAALighting
         private static void Storage_Close_Postfix(Storage_Small __instance)
         {
             var inst = RaftAAALightingPlugin.Instance;
-            if (inst != null && inst.Shadows != null && __instance != null)
+            if (inst != null && __instance != null)
             {
-                inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
+                if (inst.VanillaTurbo != null)
+                    inst.VanillaTurbo.WakeAnimatorFor(__instance, 1.20f);
+                if (inst.Shadows != null)
+                    inst.Shadows.PromoteRealtimeForAnimationNear(__instance.transform.position, 2.0f, 0.70f);
             }
         }
 
@@ -313,6 +334,8 @@ namespace RaftAAALighting
                 inst.Shadows.EnqueueBlock(p_block);
             if (inst.Materials != null)
                 inst.Materials.EnqueueBlock(p_block);
+            if (inst.VanillaTurbo != null)
+                inst.VanillaTurbo.OnBlockCreated(p_block);
             if (inst.RainOcclusion != null)
                 inst.RainOcclusion.InvalidateAroundWorldPoint(p_block.transform.position);
         }
@@ -392,6 +415,26 @@ namespace RaftAAALighting
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Pipeline != null)
                 inst.Pipeline.MarkDirty();
+        }
+
+        [HarmonyPatch(typeof(LightFlickering), "Update")]
+        [HarmonyPrefix]
+        private static bool LightFlickering_Update_Prefix(LightFlickering __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.VanillaTurbo != null && inst.VanillaTurbo.ShouldSkipFarLightFlicker(__instance))
+                return false;
+            return true;
+        }
+
+        [HarmonyPatch(typeof(LightFlickeringNonSingularity), "Update")]
+        [HarmonyPrefix]
+        private static bool LightFlickeringNonSingularity_Update_Prefix(LightFlickeringNonSingularity __instance)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.VanillaTurbo != null && inst.VanillaTurbo.ShouldSkipFarLightFlicker(__instance))
+                return false;
+            return true;
         }
     }
 }

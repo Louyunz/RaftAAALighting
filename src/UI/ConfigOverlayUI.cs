@@ -14,6 +14,8 @@ namespace RaftAAALighting
         private readonly WeatherAtmosphereTracker _weather;
         private readonly RainOcclusionManager _rainOcclusion;
         private readonly DeckPuddleAndRippleManager _puddles;
+        private readonly VanillaEngineTurboManager _vanillaTurbo;
+        private readonly AdaptivePerformanceGovernor _governor;
 
         private bool _visible;
         private Rect _windowRect = new Rect(24f, 24f, 470f, 700f);
@@ -43,7 +45,9 @@ namespace RaftAAALighting
             WaterEnhancementManager water,
             WeatherAtmosphereTracker weather,
             RainOcclusionManager rainOcclusion,
-            DeckPuddleAndRippleManager puddles)
+            DeckPuddleAndRippleManager puddles,
+            VanillaEngineTurboManager vanillaTurbo,
+            AdaptivePerformanceGovernor governor)
         {
             _cfg = cfg;
             _shadows = shadows;
@@ -54,6 +58,8 @@ namespace RaftAAALighting
             _weather = weather;
             _rainOcclusion = rainOcclusion;
             _puddles = puddles;
+            _vanillaTurbo = vanillaTurbo;
+            _governor = governor;
         }
 
         public void Update()
@@ -131,7 +137,7 @@ namespace RaftAAALighting
             string saveHint = _pendingSave
                 ? " [保存中...]"
                 : (Time.unscaledTime < _savedBannerUntil ? " [已自动保存]" : "");
-            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.1.0" + saveHint + "  [F10 关闭]");
+            _windowRect = GUI.Window(849201, _windowRect, DrawWindow, "Raft AAA Lighting v5.2.0" + saveHint + "  [F10 关闭]");
             GUI.backgroundColor = prevBg;
         }
 
@@ -169,7 +175,7 @@ namespace RaftAAALighting
             // Telemetry bar
             GUILayout.Box(
                 string.Format(
-                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  天气: {3}  |  云量: {4:F0}%\n实时阴影: {5}灯({6}Pass)  |  过渡: {7}灯  |  缓存: {8}灯(0Pass, 烘焙:{9})\n合并代理: {10}块({11}区)  |  杂物减负: {12}  |  潮湿:{13:F0}% 夜间:{14:F0}%  |  积水:{15} 涟漪:{16}",
+                    "FPS: {0:F0} ({1:F1} ms)  |  管线: {2}  |  护航: T{17}({18:F0}%)  |  休眠动画:{19}\n实时阴影: {5}灯({6}Pass)  |  过渡: {7}灯  |  缓存: {8}灯(0Pass, 烘焙:{9})\n合并代理: {10}块({11}区)  |  杂物减负: {12}  |  天气:{3} 云:{4:F0}% 湿:{13:F0}% 夜:{14:F0}%  |  积水:{15} 涟漪:{16}",
                     fps, ms, _pipeline.ActiveRenderingPathName,
                     _weather != null ? _weather.ActiveWeatherName : "?",
                     _clouds != null && _clouds.IsActive ? _clouds.EffectiveCoverage * 100f : (_weather != null ? _weather.CloudCoverage * 100f : 0f),
@@ -181,13 +187,17 @@ namespace RaftAAALighting
                     _weather != null ? _weather.Wetness * 100f : 0f,
                     _weather != null ? _weather.NightFactor * 100f : 0f,
                     _puddles != null ? _puddles.ActivePuddleCount : 0,
-                    _puddles != null ? _puddles.ActiveRippleCount : 0),
+                    _puddles != null ? _puddles.ActiveRippleCount : 0,
+                    _governor != null ? _governor.ActiveTier : 0,
+                    _governor != null ? _governor.StressLevel * 100f : 0f,
+                    _vanillaTurbo != null ? _vanillaTurbo.HibernatedAnimatorCount : 0),
                 _telemetryStyle);
 
             GUILayout.Space(4f);
             GUILayout.Label("画质预设 / Quality Presets", _headerStyle);
             GUILayout.BeginHorizontal();
-            DrawPresetButton("原版 Vanilla", QualityPreset.Vanilla);
+            DrawPresetButton("优化原版", QualityPreset.Vanilla);
+            DrawPresetButton("2K 144Hz", QualityPreset.HighFPS144);
             DrawPresetButton("性能 Perf", QualityPreset.Performance);
             DrawPresetButton("均衡 AAA", QualityPreset.Balanced);
             DrawPresetButton("极致 Ultra", QualityPreset.AAAUltra);
@@ -357,18 +367,54 @@ namespace RaftAAALighting
                 changed |= DrawToggle("云层向海面与岛屿投射实时阴影 (Cloud Shadows)", _cfg.EnableCloudShadows);
                 if (_cfg.EnableCloudShadows.Value)
                 {
+                    changed |= DrawToggle("256x256 2D 快速云影贴图 (2K提帧~0.5ms)", _cfg.UseFast2DCloudShadowMap);
                     changed |= DrawFloatSlider("海面云影强度 (Shadow Strength)", _cfg.CloudShadowStrength, 0.0f, 1.0f);
                 }
+            }
+
+            GUILayout.Space(8f);
+            GUILayout.Label("9. 2K 144Hz 极限优化与原版引擎加速 / 144Hz & Vanilla Turbo", _headerStyle);
+            bool turboChanged = false;
+            changed |= DrawToggle("3D Froxel 体积雾高性能网格 (128x72x48, 省52%显存带宽)", _cfg.FroxelHighPerformanceGrid);
+            changed |= DrawToggle("启用 144Hz 自适应帧率护航 (动态稳帧, 零闪烁)", _cfg.EnableAdaptive144HzGovernor);
+            if (_cfg.EnableAdaptive144HzGovernor.Value)
+            {
+                changed |= DrawIntSlider("护航目标帧率 (Target FPS)", _cfg.AdaptiveTargetFPS, 60, 240);
+            }
+            shadowChanged |= DrawFloatSlider("缓存阴影4-Tap柔影距离 (m, 超出转1-Tap)", _cfg.CachedShadowSoftPcfMaxDistance, 0f, 30f);
+            waterChanged |= DrawIntSlider("海面平面反射刷新间隔 (帧, 推荐2~3)", _cfg.WaterReflectionUpdateInterval, 1, 4);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("太阳级联阴影:", GUILayout.Width(95f));
+            if (DrawEnumButton("自动", _cfg.SunShadowCascadesMode.Value == 0))
+            { _cfg.SunShadowCascadesMode.Value = 0; changed = true; }
+            if (DrawEnumButton("2级(高刷)", _cfg.SunShadowCascadesMode.Value == 2))
+            { _cfg.SunShadowCascadesMode.Value = 2; changed = true; }
+            if (DrawEnumButton("4级(极致)", _cfg.SunShadowCascadesMode.Value == 4))
+            { _cfg.SunShadowCascadesMode.Value = 4; changed = true; }
+            GUILayout.EndHorizontal();
+
+            turboChanged |= DrawToggle("启用原版 Raft 引擎底层加速 (优化原版预设也生效!)", _cfg.EnableVanillaEngineTurbo);
+            if (_cfg.EnableVanillaEngineTurbo.Value)
+            {
+                turboChanged |= DrawToggle("原版海浪 FP16 半精度 + 远海曲面细分减负", _cfg.VanillaWaterTurbo);
+                turboChanged |= DrawToggle("主相机碎物件分层球形裁剪 (大岛降DrawCall)", _cfg.VanillaCameraLayerCulling);
+                turboChanged |= DrawToggle("太阳阴影距离海/岛自适应 (海上更锐且更省)", _cfg.VanillaAdaptiveSunShadows);
+                turboChanged |= DrawToggle("静止门/箱子动画器休眠 + 屏幕外骨骼剔除", _cfg.VanillaAnimatorHibernation);
+                turboChanged |= DrawToggle("环境反射探针分片更新 (消除周期掉帧毛刺)", _cfg.VanillaReflectionProbeSlicing);
+                turboChanged |= DrawToggle("共享材质 GPU Instancing 合批加速", _cfg.VanillaEnableGPUInstancing);
+                turboChanged |= DrawToggle("远距火把/灯笼闪烁 CPU 节流 (>20m)", _cfg.VanillaThrottleFarLightFlicker);
             }
 
             GUILayout.EndScrollView();
 
             if (shadowChanged && _shadows != null) _shadows.MarkDirty();
             if (changed) _pipeline.MarkDirty();
-            if (matChanged) _materials.MarkDirty();
+            if (matChanged || turboChanged) _materials.MarkDirty();
             if (waterChanged) _water.MarkDirty();
             if (puddleChanged && _puddles != null) _puddles.MarkDirty();
-            if (changed || matChanged || waterChanged || puddleChanged)
+            if (turboChanged && _vanillaTurbo != null) _vanillaTurbo.MarkDirty();
+            if (changed || matChanged || waterChanged || puddleChanged || turboChanged)
             {
                 ScheduleSave(false);
             }
@@ -387,6 +433,8 @@ namespace RaftAAALighting
                 _materials.MarkDirty();
                 _water.MarkDirty();
                 if (_puddles != null) _puddles.MarkDirty();
+                if (_vanillaTurbo != null) _vanillaTurbo.MarkDirty();
+                if (_governor != null) _governor.Reset();
                 ScheduleSave(true);
             }
         }

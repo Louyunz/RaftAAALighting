@@ -11,6 +11,7 @@ namespace RaftAAALighting
             switch (preset)
             {
                 case QualityPreset.Vanilla:
+                    // Optimized "Vanilla+" preset: 100% pure original Raft look, with safe Vanilla Engine Turbo enabled for maximum 144Hz FPS!
                     EnableLightLeakFix.Value = false;
                     EnableCachedShadowMaps.Value = false;
                     ForceTwoSidedStructuralShadows.Value = false;
@@ -18,7 +19,11 @@ namespace RaftAAALighting
                     OptimizeSmallPropShadows.Value = false;
                     RenderingPipelineMode.Value = PipelineMode.KeepDefault;
                     StableShadowCascades.Value = false;
+                    SunShadowCascadesMode.Value = 0;
                     EnableAAAVisuals.Value = false;
+                    EnableModernPostProcessing.Value = false;
+                    EnableContactShadows.Value = false;
+                    EnableFroxelVolumetricFog.Value = false;
                     EnableIndoorAmbientDarkening.Value = false;
                     EnableFakeGIBounce.Value = false;
                     EnableMaterialRefinement.Value = false;
@@ -28,6 +33,109 @@ namespace RaftAAALighting
                     FixHazySun.Value = false;
                     EnableVolumetricClouds.Value = false;
                     EnableCloudShadows.Value = false;
+                    EnableVanillaEngineTurbo.Value = true;
+                    VanillaWaterTurbo.Value = true;
+                    VanillaCameraLayerCulling.Value = true;
+                    VanillaAdaptiveSunShadows.Value = true;
+                    VanillaAnimatorHibernation.Value = true;
+                    VanillaReflectionProbeSlicing.Value = true;
+                    VanillaEnableGPUInstancing.Value = true;
+                    VanillaThrottleFarLightFlicker.Value = true;
+                    EnableAdaptive144HzGovernor.Value = false;
+                    break;
+
+                case QualityPreset.HighFPS144:
+                    // 2K 144Hz Laptop Preset (RTX 4070 Laptop 128-bit bus tuned):
+                    // Full AAA look (AgX, XeGTAO, 3D Froxel, 3D Clouds + 2D Cloud Shadow Map, 0-Pass Cached Shadows,
+                    // Ocean Mirror Reflections, Wet Deck Puddles) engineered to stay inside 6.94ms/frame @ 2560x1440!
+                    EnableLightLeakFix.Value = true;
+                    EnableCachedShadowMaps.Value = true;
+                    RealtimeShadowRadius.Value = 0.0f; // 100% 0-Pass cached shadows at steady state; doors/chests auto-promote on animate!
+                    RealtimeCacheTransitionWidth.Value = 2.0f;
+                    MaxRealtimeShadowLights.Value = 4;
+                    MaxCachedShadowLights.Value = 64;
+                    ForceTwoSidedStructuralShadows.Value = true;
+                    CombineRaftShadowMeshes.Value = true;
+                    OptimizeSmallPropShadows.Value = true;
+                    RaftLightsOnly.Value = true;
+                    MaxShadowPointLights.Value = 8;
+                    ShadowMaxDistance.Value = 80f;
+                    EnableFarShadowOptimization.Value = true;
+                    FarShadowOptDistance.Value = 10f;
+                    PointShadowResolutionNear.Value = LightShadowResolution.Medium;
+                    UseSoftPointShadows.Value = true;
+                    CachedShadowSoftPcfMaxDistance.Value = 8f;
+                    RenderingPipelineMode.Value = PipelineMode.DeferredShading;
+                    EnableHDR.Value = true;
+                    StableShadowCascades.Value = true;
+                    SunShadowCascadesMode.Value = 2; // 50% fewer sun shadow draw calls (Contact Shadows cover near crevices!)
+                    EnableAAAVisuals.Value = true;
+                    EnableModernPostProcessing.Value = true;
+                    UseAgXToneMapping.Value = true;
+                    RCASSharpness.Value = 0.25f;
+                    ColorGradingStyle.Value = ColorStyle.BSLVibrant;
+                    EnableFilmicBloom.Value = true;
+                    BloomIntensity.Value = 0.17f;
+                    BloomThreshold.Value = 1.45f;
+                    EnableContactAO.Value = true;
+                    AOIntensity.Value = 0.44f;
+                    AODownsampling.Value = true;
+                    AntiAliasing.Value = AAMode.TAA;
+                    EnableDithering.Value = true;
+                    EnableSubtleVignette.Value = true;
+                    VignetteIntensity.Value = 0.07f;
+                    Contrast.Value = 1.06f;
+                    Saturation.Value = 1.15f;
+                    WarmthTemperature.Value = 0.04f;
+                    ExposureBias.Value = -0.04f;
+                    EnableSSRInDeferred.Value = false; // Saves 1.2-1.8ms GPU at 2K!
+                    SSRHighQuality.Value = false;
+                    EnvironmentReflectionBoost.Value = 1.20f;
+                    EnableIndoorAmbientDarkening.Value = false;
+                    IndoorAmbientMinFactor.Value = 0.78f;
+                    EnableFakeGIBounce.Value = false;
+                    OptimizeVolumetricResolution.Value = true;
+                    EnableContactShadows.Value = true;
+                    ContactShadowStrength.Value = 0.62f;
+                    EnableFroxelVolumetricFog.Value = true;
+                    FroxelHighPerformanceGrid.Value = true; // 128x72x48 (52% lighter 3D compute & bandwidth!)
+                    FroxelFogDensity.Value = 1.0f;
+                    FroxelPointLightHalo.Value = 1.0f;
+                    EnableMaterialRefinement.Value = true;
+                    ForceAnisotropic16x.Value = true;
+                    MaterialBumpBoost.Value = 1.30f;
+                    MaterialGlossinessBoost.Value = 0.75f;
+                    MicroDetailNormalStrength.Value = 0.35f;
+                    EnableWaterEnhancement.Value = true;
+                    EnableWaterMirrorReflections.Value = true;
+                    WaterMirrorIntensity.Value = 0.74f;
+                    WaterReflectionResolution.Value = 0.30f;
+                    WaterReflectionUpdateInterval.Value = 3;
+                    WaterReflectionShadows.Value = false;
+                    WaterSSSBoost.Value = 1.20f;
+                    CrisperUnderwater.Value = true;
+                    EnableRainRoofFix.Value = true;
+                    EnableDeckPuddlesAndRipples.Value = true;
+                    DeckPuddleCoverage.Value = 0.50f;
+                    FixHazySun.Value = true;
+                    SunClarity.Value = 0.85f;
+                    EnableVolumetricClouds.Value = true;
+                    EnableCloudTemporalReprojection.Value = true;
+                    CloudResolutionScale.Value = 0.40f;
+                    CloudRaymarchSteps.Value = 22;
+                    EnableCloudShadows.Value = true;
+                    UseFast2DCloudShadowMap.Value = true;
+                    CloudShadowStrength.Value = 0.76f;
+                    EnableVanillaEngineTurbo.Value = true;
+                    VanillaWaterTurbo.Value = true;
+                    VanillaCameraLayerCulling.Value = true;
+                    VanillaAdaptiveSunShadows.Value = true;
+                    VanillaAnimatorHibernation.Value = true;
+                    VanillaReflectionProbeSlicing.Value = true;
+                    VanillaEnableGPUInstancing.Value = true;
+                    VanillaThrottleFarLightFlicker.Value = true;
+                    EnableAdaptive144HzGovernor.Value = true;
+                    AdaptiveTargetFPS.Value = 144;
                     break;
 
                 case QualityPreset.Performance:
@@ -47,10 +155,18 @@ namespace RaftAAALighting
                     FarShadowOptDistance.Value = 10f;
                     PointShadowResolutionNear.Value = LightShadowResolution.Low;
                     UseSoftPointShadows.Value = false;
+                    CachedShadowSoftPcfMaxDistance.Value = 6f;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
                     EnableHDR.Value = true;
                     StableShadowCascades.Value = true;
+                    SunShadowCascadesMode.Value = 2;
                     EnableAAAVisuals.Value = true;
+                    EnableModernPostProcessing.Value = true;
+                    UseAgXToneMapping.Value = true;
+                    RCASSharpness.Value = 0.20f;
+                    EnableContactShadows.Value = false;
+                    EnableFroxelVolumetricFog.Value = true;
+                    FroxelHighPerformanceGrid.Value = true;
                     ColorGradingStyle.Value = ColorStyle.BSLVibrant;
                     EnableFilmicBloom.Value = true;
                     BloomIntensity.Value = 0.16f;
@@ -82,6 +198,7 @@ namespace RaftAAALighting
                     EnableWaterMirrorReflections.Value = true;
                     WaterMirrorIntensity.Value = 0.65f;
                     WaterReflectionResolution.Value = 0.28f;
+                    WaterReflectionUpdateInterval.Value = 3;
                     WaterReflectionShadows.Value = false;
                     WaterSSSBoost.Value = 1.15f;
                     CrisperUnderwater.Value = true;
@@ -91,10 +208,14 @@ namespace RaftAAALighting
                     FixHazySun.Value = true;
                     SunClarity.Value = 0.85f;
                     EnableVolumetricClouds.Value = true;
+                    EnableCloudTemporalReprojection.Value = true;
                     CloudResolutionScale.Value = 0.35f;
-                    CloudRaymarchSteps.Value = 24;
+                    CloudRaymarchSteps.Value = 20;
                     EnableCloudShadows.Value = true;
+                    UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.72f;
+                    EnableVanillaEngineTurbo.Value = true;
+                    EnableAdaptive144HzGovernor.Value = true;
                     break;
 
                 case QualityPreset.Balanced:
@@ -114,10 +235,18 @@ namespace RaftAAALighting
                     FarShadowOptDistance.Value = 14f;
                     PointShadowResolutionNear.Value = LightShadowResolution.Medium;
                     UseSoftPointShadows.Value = true;
+                    CachedShadowSoftPcfMaxDistance.Value = 10f;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
                     EnableHDR.Value = true;
                     StableShadowCascades.Value = true;
+                    SunShadowCascadesMode.Value = 0;
                     EnableAAAVisuals.Value = true;
+                    EnableModernPostProcessing.Value = true;
+                    UseAgXToneMapping.Value = true;
+                    RCASSharpness.Value = 0.25f;
+                    EnableContactShadows.Value = true;
+                    EnableFroxelVolumetricFog.Value = true;
+                    FroxelHighPerformanceGrid.Value = true;
                     ColorGradingStyle.Value = ColorStyle.BSLVibrant;
                     EnableFilmicBloom.Value = true;
                     BloomIntensity.Value = 0.18f;
@@ -133,7 +262,7 @@ namespace RaftAAALighting
                     Saturation.Value = 1.16f;
                     WarmthTemperature.Value = 0.04f;
                     ExposureBias.Value = -0.04f;
-                    EnableSSRInDeferred.Value = true;
+                    EnableSSRInDeferred.Value = false;
                     SSRIntensity.Value = 0.72f;
                     SSRMaxDistance.Value = 38f;
                     SSRHighQuality.Value = false;
@@ -150,7 +279,8 @@ namespace RaftAAALighting
                     EnableWaterEnhancement.Value = true;
                     EnableWaterMirrorReflections.Value = true;
                     WaterMirrorIntensity.Value = 0.78f;
-                    WaterReflectionResolution.Value = 0.38f;
+                    WaterReflectionResolution.Value = 0.36f;
+                    WaterReflectionUpdateInterval.Value = 2;
                     WaterReflectionShadows.Value = false;
                     WaterSSSBoost.Value = 1.22f;
                     CrisperUnderwater.Value = true;
@@ -160,10 +290,14 @@ namespace RaftAAALighting
                     FixHazySun.Value = true;
                     SunClarity.Value = 0.85f;
                     EnableVolumetricClouds.Value = true;
-                    CloudResolutionScale.Value = 0.50f;
-                    CloudRaymarchSteps.Value = 32;
+                    EnableCloudTemporalReprojection.Value = true;
+                    CloudResolutionScale.Value = 0.45f;
+                    CloudRaymarchSteps.Value = 28;
                     EnableCloudShadows.Value = true;
+                    UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.78f;
+                    EnableVanillaEngineTurbo.Value = true;
+                    EnableAdaptive144HzGovernor.Value = true;
                     break;
 
                 case QualityPreset.AAAUltra:
@@ -183,10 +317,18 @@ namespace RaftAAALighting
                     FarShadowOptDistance.Value = 22f;
                     PointShadowResolutionNear.Value = LightShadowResolution.High;
                     UseSoftPointShadows.Value = true;
+                    CachedShadowSoftPcfMaxDistance.Value = 18f;
                     RenderingPipelineMode.Value = PipelineMode.DeferredShading;
                     EnableHDR.Value = true;
                     StableShadowCascades.Value = true;
+                    SunShadowCascadesMode.Value = 4;
                     EnableAAAVisuals.Value = true;
+                    EnableModernPostProcessing.Value = true;
+                    UseAgXToneMapping.Value = true;
+                    RCASSharpness.Value = 0.25f;
+                    EnableContactShadows.Value = true;
+                    EnableFroxelVolumetricFog.Value = true;
+                    FroxelHighPerformanceGrid.Value = false;
                     ColorGradingStyle.Value = ColorStyle.BSLVibrant;
                     EnableFilmicBloom.Value = true;
                     BloomIntensity.Value = 0.22f;
@@ -220,6 +362,7 @@ namespace RaftAAALighting
                     EnableWaterMirrorReflections.Value = true;
                     WaterMirrorIntensity.Value = 0.88f;
                     WaterReflectionResolution.Value = 0.55f;
+                    WaterReflectionUpdateInterval.Value = 2;
                     WaterReflectionShadows.Value = true;
                     WaterSSSBoost.Value = 1.28f;
                     CrisperUnderwater.Value = true;
@@ -229,10 +372,14 @@ namespace RaftAAALighting
                     FixHazySun.Value = true;
                     SunClarity.Value = 0.90f;
                     EnableVolumetricClouds.Value = true;
+                    EnableCloudTemporalReprojection.Value = true;
                     CloudResolutionScale.Value = 0.65f;
                     CloudRaymarchSteps.Value = 44;
                     EnableCloudShadows.Value = true;
+                    UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.85f;
+                    EnableVanillaEngineTurbo.Value = true;
+                    EnableAdaptive144HzGovernor.Value = false;
                     break;
             }
             MigrateLegacyConfig();

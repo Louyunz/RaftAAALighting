@@ -189,6 +189,12 @@ void CS_Froxel_Accumulate(uint3 id : SV_DispatchThreadID)
     [loop]
     for (uint z = 0; z < gz; z++)
     {
+        if (accumTrans < 0.005)
+        {
+            _OutAccumulatedVolume[uint3(id.xy, z)] = float4(accumScatter, accumTrans);
+            continue;
+        }
+
         float sliceEndDepth = SliceToLinearDepth((float(z) + 1.0) / float(gz));
         float sliceThickness = max(sliceEndDepth - prevDepth, 0.01);
         prevDepth = sliceEndDepth;

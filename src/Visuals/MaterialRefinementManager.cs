@@ -71,6 +71,7 @@ namespace RaftAAALighting
             public Vector2 OrigDetailTiling;
             public bool InjectedDetail;
             public int OrigAniso;
+            public bool OrigEnableInstancing;
             public Texture OrigDiffuseTex;
         }
 
@@ -115,6 +116,8 @@ namespace RaftAAALighting
         private AnisotropicFiltering _origAnisoMode;
         private bool _anisoCaptured;
         private float _nextScanTime;
+        private Vector3 _lastScanCamPos;
+        private bool _hasInitialScan;
         private int _wetCursor;
         private int _dryCursor;
         private int _bakesThisFrame;
@@ -165,6 +168,7 @@ namespace RaftAAALighting
             _wasRainingWet = false;
             WetOutdoorRendererCount = 0;
             _nextScanTime = Time.unscaledTime + 1.0f;
+            _hasInitialScan = false;
             _dirty = true;
         }
 
@@ -211,12 +215,22 @@ namespace RaftAAALighting
             EnsureMicroNormalTexture();
 
             float now = Time.unscaledTime;
-            // Only do a full scene discovery sweep every 18s AND only when the pending queue is already drained
-            // (newly placed raft blocks are enqueued immediately via Harmony hook)
+            // Island-arrival discovery ONLY (eliminates periodic 18s FindObjectsOfType<MeshRenderer>() 5-12ms stutter!):
+            // Newly placed raft blocks enqueue instantaneously via Harmony OnBlockIsCreated hook.
             if (_pendingRenderers.Count == 0 && now >= _nextScanTime)
             {
-                _nextScanTime = now + 18.0f;
-                EnqueueSceneRenderers();
+                Vector3 cpos = cam != null ? cam.transform.position : Vector3.zero;
+                if (!_hasInitialScan || (cpos - _lastScanCamPos).sqrMagnitude > (90f * 90f))
+                {
+                    _hasInitialScan = true;
+                    _lastScanCamPos = cpos;
+                    _nextScanTime = now + 6.0f;
+                    EnqueueSceneRenderers();
+                }
+                else
+                {
+                    _nextScanTime = now + 3.0f;
+                }
             }
 
             if (_pendingRenderers.Count > 0)
@@ -358,6 +372,10 @@ namespace RaftAAALighting
                 if (tm.OrigDiffuseTex != null)
                 {
                     tm.OrigDiffuseTex.anisoLevel = tm.OrigAniso;
+                }
+                if (tm.Mat.enableInstancing != tm.OrigEnableInstancing)
+                {
+                    tm.Mat.enableInstancing = tm.OrigEnableInstancing;
                 }
             }
 
