@@ -101,6 +101,9 @@ namespace RaftAAALighting
         public ConfigEntry<bool> EnableFakeGIBounce;
         public ConfigEntry<float> FakeGIBounceStrength;
         public ConfigEntry<bool> OptimizeVolumetricResolution;
+        public ConfigEntry<bool> EnableModernPostProcessing;
+        public ConfigEntry<bool> UseAgXToneMapping;
+        public ConfigEntry<float> RCASSharpness;
 
         // 4. PBR Material Refinement
         public ConfigEntry<bool> EnableMaterialRefinement;
@@ -115,6 +118,7 @@ namespace RaftAAALighting
         public ConfigEntry<float> WaterMirrorIntensity;
         public ConfigEntry<float> WaterReflectionResolution;
         public ConfigEntry<bool> WaterReflectionShadows;
+        public ConfigEntry<int> WaterReflectionUpdateInterval;
         public ConfigEntry<float> WaterSSSBoost;
         public ConfigEntry<float> SunnyOceanBlueness;
         public ConfigEntry<bool> CrisperUnderwater;
@@ -133,6 +137,7 @@ namespace RaftAAALighting
         public ConfigEntry<bool> FixHazySun;
         public ConfigEntry<float> SunClarity;
         public ConfigEntry<bool> EnableVolumetricClouds;
+        public ConfigEntry<bool> EnableCloudTemporalReprojection;
         public ConfigEntry<float> CloudResolutionScale;
         public ConfigEntry<int> CloudRaymarchSteps;
         public ConfigEntry<float> CloudCoverageOffset;
@@ -268,6 +273,12 @@ namespace RaftAAALighting
                 new ConfigDescription("Indirect warm bounce light strength inside lit rooms.", new AcceptableValueRange<float>(0.0f, 1.5f)));
             OptimizeVolumetricResolution = config.Bind("3. AAA Visuals", "OptimizeVolumetricResolution", true,
                 "Keep Raft's VolumetricLightRenderer at efficient Quarter resolution to save GPU time.");
+            EnableModernPostProcessing = config.Bind("3. AAA Visuals", "EnableModernPostProcessing", true,
+                "Replace legacy PostProcessing v1 SSAO/Bloom/ColorGrading/Vignette/Dither with Compute XeGTAO + Dual-Kawase Bloom + Single-Pass AgX Uber-Post.");
+            UseAgXToneMapping = config.Bind("3. AAA Visuals", "UseAgXToneMapping", true,
+                "Use modern AgX Filmic tone mapping (natural highlight roll-off without hue skew) when Modern Post-Processing is enabled.");
+            RCASSharpness = config.Bind("3. AAA Visuals", "RCASSharpness", 0.25f,
+                new ConfigDescription("Lightweight Contrast-Adaptive Sharpening (RCAS) intensity in Modern Uber-Post (0 = off).", new AcceptableValueRange<float>(0.0f, 1.0f)));
 
             // 4. PBR Material Refinement
             EnableMaterialRefinement = config.Bind("4. PBR Materials", "EnableMaterialRefinement", true,
@@ -292,6 +303,8 @@ namespace RaftAAALighting
                 new ConfigDescription("Ocean planar reflection resolution multiplier.", new AcceptableValueRange<float>(0.25f, 0.90f)));
             WaterReflectionShadows = config.Bind("5. Water Rendering", "WaterReflectionShadows", false,
                 "Render shadows inside ocean planar reflection pass (disable for big FPS boost).");
+            WaterReflectionUpdateInterval = config.Bind("5. Water Rendering", "WaterReflectionUpdateInterval", 2,
+                new ConfigDescription("Render ocean planar reflection every N frames (2 = half-rate with cached RT reuse, auto-refreshes on fast turns; 1 = every frame).", new AcceptableValueRange<int>(1, 4)));
                     WaterSSSBoost = config.Bind("5. Water Rendering", "WaterSSSBoost", 1.18f,
                 new ConfigDescription("Wave crest subsurface scattering (emerald translucency) multiplier.", new AcceptableValueRange<float>(0.5f, 2.0f)));
             SunnyOceanBlueness = config.Bind("5. Water Rendering", "SunnyOceanBlueness", 0.18f,
@@ -322,6 +335,8 @@ namespace RaftAAALighting
                 new ConfigDescription("Strength of clear-day sun & sky haze removal (0 = vanilla hazy sun, 1 = crystal-clear sky).", new AcceptableValueRange<float>(0.0f, 1.0f)));
             EnableVolumetricClouds = config.Bind("8. Volumetric Clouds & Sun", "EnableVolumetricClouds", true,
                 "Enable 3D raymarched volumetric clouds synchronized with Raft's internal WeatherManager & AzureSkyController.");
+            EnableCloudTemporalReprojection = config.Bind("8. Volumetric Clouds & Sun", "EnableCloudTemporalReprojection", true,
+                "4x4 checkerboard temporal reprojection (raymarches only 1/16 of cloud pixels per frame -> 4-8x faster GPU cloud rendering!).");
             CloudResolutionScale = config.Bind("8. Volumetric Clouds & Sun", "CloudResolutionScale", 0.50f,
                 new ConfigDescription("Volumetric cloud raymarch resolution scale (0.50 = half-res with full-res depth composite).", new AcceptableValueRange<float>(0.25f, 1.0f)));
             CloudRaymarchSteps = config.Bind("8. Volumetric Clouds & Sun", "CloudRaymarchSteps", 32,

@@ -12,7 +12,18 @@ Shader "RaftAAA/VolumetricClouds"
     sampler2D _MainTex;
     float4 _MainTex_TexelSize;
     sampler3D _CloudShapeTex;
+    sampler2D _CloudHistoryTex;
+    sampler2D _CloudQuarterTex;
+    float4 _CloudQuarterTex_TexelSize;
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+
+    // 4x4 checkerboard temporal reprojection parameters
+    // _CloudReprojParams: x = subX (0..3), y = subY (0..3), z = historyValid (0/1), w = checkerboardEnabled (0/1)
+    float4 _CloudReprojParams;
+    // _CloudHalfResSize: xy = (halfW, halfH), zw = (1/halfW, 1/halfH)
+    float4 _CloudHalfResSize;
+    // Rotation-only previous frame View*Projection matrix (camera.projectionMatrix * rotOnlyPrevView)
+    float4x4 _CloudPrevViewProj;
 
     // Camera frustum world-space unit-Z rays (BL, BR, TL, TR) + camera forward
     float4 _CloudFrustumBL;
@@ -336,11 +347,19 @@ Shader "RaftAAA/VolumetricClouds"
 
     half4 fragRaymarch(v2f i) : SV_Target
     {
-        float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+        float2 sampleUV = i.uv;
+        if (_CloudReprojParams.w > 0.5)
+        {
+            float2 qCoord = floor(i.pos.xy);
+            float2 targetHalfCoord = qCoord * 4.0 + _CloudReprojParams.xy + 0.5;
+            sampleUV = saturate(targetHalfCoord * _CloudHalfResSize.zw);
+        }
+
+        float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, sampleUV);
         float lin01 = Linear01Depth(rawDepth);
 
         float3 ro = _CloudCamPos.xyz;
-        float3 rd = GetWorldRayDir(i.uv);
+        float3 rd = GetWorldRayDir(sampleUV);
 
         // Don't raymarch below the flat ocean horizon
         if (rd.y < -0.01)
@@ -593,6 +612,59 @@ Shader "RaftAAA/VolumetricClouds"
         float3 shadowTint = lerp(float3(1.0, 1.0, 1.0), float3(0.28, 0.38, 0.54), shadowFactor);
         return half4(shadowTint, 1.0);
     }
+
+    // Pass 3: 4x4 Checkerboard Temporal Reprojection
+    // Every frame Pass 0 raymarches only 1/16 of the pixels into _CloudQuarterTex.
+    // This pass writes fresh pixels directly and reprojects the remaining 15/16 from _CloudHistoryTex
+    // using rotation-only previous ViewProj (zero parallax error from player walking or ocean bobbing!).
+    half4 fragReproject(v2f i) : SV_Target
+    {
+        float2 halfCoord = floor(i.pos.xy);
+        float2 blockCoord = floor(halfCoord * 0.25);
+        float2 localMod = halfCoord - blockCoord * 4.0;
+        float2 qUV = saturate((blockCoord + 0.5) * _CloudQuarterTex_TexelSize.xy);
+
+        bool isFreshPixel = (abs(localMod.x - _CloudReprojParams.x) < 0.25)
+                         && (abs(localMod.y - _CloudReprojParams.y) < 0.25);
+
+        half4 freshExact = tex2D(_CloudQuarterTex, qUV);
+        if (isFreshPixel)
+            return freshExact;
+
+        half4 freshBilinear = tex2D(_CloudQuarterTex, i.uv);
+        if (_CloudReprojParams.z < 0.5)
+            return freshBilinear;
+
+        float3 rd = GetWorldRayDir(i.uv);
+        if (rd.y < -0.02)
+            return half4(0.0, 0.0, 0.0, 1.0);
+
+        float4 prevClip = mul(_CloudPrevViewProj, float4(rd, 1.0));
+        if (prevClip.w <= 0.0001)
+            return freshBilinear;
+
+        float2 prevUV = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+        if (any(prevUV < 0.001) || any(prevUV > 0.999))
+            return freshBilinear;
+
+        half4 hist = tex2D(_CloudHistoryTex, prevUV);
+
+        // 5-tap cross neighborhood clamp against current frame's quarter-res cloud field
+        // Eliminates ghosting during fast weather transitions / lightning flashes while preserving crisp edges.
+        float2 qTexel = _CloudQuarterTex_TexelSize.xy;
+        half4 nL = tex2D(_CloudQuarterTex, qUV + float2(-qTexel.x, 0.0));
+        half4 nR = tex2D(_CloudQuarterTex, qUV + float2( qTexel.x, 0.0));
+        half4 nD = tex2D(_CloudQuarterTex, qUV + float2(0.0, -qTexel.y));
+        half4 nU = tex2D(_CloudQuarterTex, qUV + float2(0.0,  qTexel.y));
+
+        half4 minC = min(freshExact, min(min(nL, nR), min(nD, nU)));
+        half4 maxC = max(freshExact, max(max(nL, nR), max(nD, nU)));
+        half4 pad  = (maxC - minC) * 0.20h + 0.025h;
+        hist = clamp(hist, max(minC - pad, 0.0h), maxC + pad);
+
+        // Gentle 4% blend toward current frame so gradual wind & lighting changes never lag
+        return lerp(hist, freshBilinear, 0.04h);
+    }
     ENDCG
 
     SubShader
@@ -631,6 +703,18 @@ Shader "RaftAAA/VolumetricClouds"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment fragCloudShadows
+            #pragma target 3.5
+            ENDCG
+        }
+
+        // Pass 3: 4x4 Checkerboard Temporal Reprojection (combines 1/16 fresh quarter-RT with previous history RT)
+        Pass
+        {
+            Name "VolumetricCloudReproject"
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragReproject
             #pragma target 3.5
             ENDCG
         }

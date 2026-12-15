@@ -88,6 +88,8 @@ namespace RaftAAALighting
         public string ActiveRenderingPathName { get; private set; }
 
         private float _lastAppliedRainSSR = -1f;
+        private bool _lastModernAOActive;
+        private bool _lastModernUberActive;
         private bool _dirty = true;
 
         public PipelineAndVisualsManager(ModConfig cfg, WeatherAtmosphereTracker weather)
@@ -121,10 +123,17 @@ namespace RaftAAALighting
             _dirty = true;
         }
 
-        public void Tick(Camera cam, int visiblePointLights, int activeShadowLights)
+        public void Tick(Camera cam, int visiblePointLights, int activeShadowLights, bool modernAOActive = false, bool modernUberPostActive = false)
         {
             if (cam == null) return;
             _lastShadowLightCount = activeShadowLights;
+
+            if (modernAOActive != _lastModernAOActive || modernUberPostActive != _lastModernUberActive)
+            {
+                _lastModernAOActive = modernAOActive;
+                _lastModernUberActive = modernUberPostActive;
+                _dirty = true;
+            }
 
             if (!_qualityCaptured)
             {
@@ -342,92 +351,113 @@ namespace RaftAAALighting
 
             bool isDeferred = cam.actualRenderingPath == RenderingPath.DeferredShading;
 
-            // 1. Color Grading (BSL Shaders v10 Vibrant / VanillaColor / ACESFilmic)
+            // 1. Color Grading (delegated to Modern Uber-Post AgX when active -> 0 legacy cost!)
             if (profile.colorGrading != null)
             {
-                ColorStyle style = _cfg.ColorGradingStyle.Value;
-                if (style == ColorStyle.VanillaColor)
+                if (_lastModernUberActive)
                 {
-                    profile.colorGrading.enabled = _origCGEnabled;
-                    profile.colorGrading.settings = _origCGSettings;
+                    profile.colorGrading.enabled = false;
                 }
                 else
                 {
-                    profile.colorGrading.enabled = true;
-                    ColorGradingModel.Settings cg = profile.colorGrading.settings;
-                    if (style == ColorStyle.BSLVibrant)
+                    ColorStyle style = _cfg.ColorGradingStyle.Value;
+                    if (style == ColorStyle.VanillaColor)
                     {
-                        // Neutral filmic tonemapper with extended white shoulder so bright sky & sun never clip to white
-                        cg.tonemapping.tonemapper = ColorGradingModel.Tonemapper.Neutral;
-                        cg.tonemapping.neutralBlackIn = 0.015f;
-                        cg.tonemapping.neutralWhiteIn = 14.0f;
-                        cg.tonemapping.neutralBlackOut = 0.0f;
-                        cg.tonemapping.neutralWhiteOut = 10.0f;
-                        cg.tonemapping.neutralWhiteLevel = 4.2f;
-                        cg.tonemapping.neutralWhiteClip = 12.0f;
-
-                        cg.basic.contrast = _cfg.Contrast.Value;
-                        cg.basic.saturation = _cfg.Saturation.Value;
-                        cg.basic.temperature = _cfg.WarmthTemperature.Value;
-
-                        // BSL signature color balance: crisp cool-blue shadows, rich midtones, gentle warm highlights (no highlight clip)
-                        cg.colorWheels.mode = ColorGradingModel.ColorWheelMode.Linear;
-                        cg.colorWheels.linear.lift = new Color(0.955f, 0.985f, 1.045f, 0.0f);
-                        cg.colorWheels.linear.gamma = new Color(1.002f, 1.000f, 0.994f, 0.0f);
-                        cg.colorWheels.linear.gain = new Color(1.010f, 1.000f, 0.985f, 0.0f);
+                        profile.colorGrading.enabled = _origCGEnabled;
+                        profile.colorGrading.settings = _origCGSettings;
                     }
-                    else // ACESFilmic
+                    else
                     {
-                        cg.tonemapping.tonemapper = ColorGradingModel.Tonemapper.ACES;
-                        cg.basic.contrast = _cfg.Contrast.Value;
-                        cg.basic.saturation = _cfg.Saturation.Value;
-                        cg.basic.temperature = _cfg.WarmthTemperature.Value;
-                        cg.colorWheels.mode = ColorGradingModel.ColorWheelMode.Linear;
-                        cg.colorWheels.linear.lift = new Color(1f, 1f, 1f, 0.025f);
-                        cg.colorWheels.linear.gamma = new Color(1f, 1f, 1f, 0.01f);
-                        cg.colorWheels.linear.gain = new Color(1f, 1f, 1f, 0.0f);
+                        profile.colorGrading.enabled = true;
+                        ColorGradingModel.Settings cg = profile.colorGrading.settings;
+                        if (style == ColorStyle.BSLVibrant)
+                        {
+                            // Neutral filmic tonemapper with extended white shoulder so bright sky & sun never clip to white
+                            cg.tonemapping.tonemapper = ColorGradingModel.Tonemapper.Neutral;
+                            cg.tonemapping.neutralBlackIn = 0.015f;
+                            cg.tonemapping.neutralWhiteIn = 14.0f;
+                            cg.tonemapping.neutralBlackOut = 0.0f;
+                            cg.tonemapping.neutralWhiteOut = 10.0f;
+                            cg.tonemapping.neutralWhiteLevel = 4.2f;
+                            cg.tonemapping.neutralWhiteClip = 12.0f;
+
+                            cg.basic.contrast = _cfg.Contrast.Value;
+                            cg.basic.saturation = _cfg.Saturation.Value;
+                            cg.basic.temperature = _cfg.WarmthTemperature.Value;
+
+                            // BSL signature color balance: crisp cool-blue shadows, rich midtones, gentle warm highlights (no highlight clip)
+                            cg.colorWheels.mode = ColorGradingModel.ColorWheelMode.Linear;
+                            cg.colorWheels.linear.lift = new Color(0.955f, 0.985f, 1.045f, 0.0f);
+                            cg.colorWheels.linear.gamma = new Color(1.002f, 1.000f, 0.994f, 0.0f);
+                            cg.colorWheels.linear.gain = new Color(1.010f, 1.000f, 0.985f, 0.0f);
+                        }
+                        else // ACESFilmic
+                        {
+                            cg.tonemapping.tonemapper = ColorGradingModel.Tonemapper.ACES;
+                            cg.basic.contrast = _cfg.Contrast.Value;
+                            cg.basic.saturation = _cfg.Saturation.Value;
+                            cg.basic.temperature = _cfg.WarmthTemperature.Value;
+                            cg.colorWheels.mode = ColorGradingModel.ColorWheelMode.Linear;
+                            cg.colorWheels.linear.lift = new Color(1f, 1f, 1f, 0.025f);
+                            cg.colorWheels.linear.gamma = new Color(1f, 1f, 1f, 0.01f);
+                            cg.colorWheels.linear.gain = new Color(1f, 1f, 1f, 0.0f);
+                        }
+                        profile.colorGrading.settings = cg;
                     }
-                    profile.colorGrading.settings = cg;
                 }
             }
 
-            // 2. Dreamy Sunlit Bloom (BSL style, tightened when FixHazySun is on so sun doesn't smear into a foggy halo)
+            // 2. Dreamy Sunlit Bloom (delegated to Modern Dual-Kawase Bloom when active -> 0 legacy cost!)
             if (profile.bloom != null)
             {
-                profile.bloom.enabled = _cfg.EnableFilmicBloom.Value;
-                if (_cfg.EnableFilmicBloom.Value)
+                if (_lastModernUberActive)
                 {
-                    BloomModel.Settings bs = profile.bloom.settings;
-                    bs.bloom.intensity = _cfg.BloomIntensity.Value;
-                    bs.bloom.threshold = _cfg.FixHazySun.Value
-                        ? Mathf.Max(_cfg.BloomThreshold.Value, 1.55f)
-                        : _cfg.BloomThreshold.Value;
-                    bs.bloom.softKnee = _cfg.FixHazySun.Value ? 0.24f : 0.42f;
-                    bs.bloom.radius = _cfg.FixHazySun.Value ? 3.1f : 4.5f;
-                    bs.bloom.antiFlicker = true;
-                    profile.bloom.settings = bs;
+                    profile.bloom.enabled = false;
+                }
+                else
+                {
+                    profile.bloom.enabled = _cfg.EnableFilmicBloom.Value;
+                    if (_cfg.EnableFilmicBloom.Value)
+                    {
+                        BloomModel.Settings bs = profile.bloom.settings;
+                        bs.bloom.intensity = _cfg.BloomIntensity.Value;
+                        bs.bloom.threshold = _cfg.FixHazySun.Value
+                            ? Mathf.Max(_cfg.BloomThreshold.Value, 1.55f)
+                            : _cfg.BloomThreshold.Value;
+                        bs.bloom.softKnee = _cfg.FixHazySun.Value ? 0.24f : 0.42f;
+                        bs.bloom.radius = _cfg.FixHazySun.Value ? 3.1f : 4.5f;
+                        bs.bloom.antiFlicker = true;
+                        profile.bloom.settings = bs;
+                    }
                 }
             }
 
-            // 3. Contact Ambient Occlusion (SSAO)
+            // 3. Contact Ambient Occlusion (delegated to Compute XeGTAO when active -> 0 legacy SSAO cost!)
             if (profile.ambientOcclusion != null)
             {
-                profile.ambientOcclusion.enabled = _cfg.EnableContactAO.Value;
-                if (_cfg.EnableContactAO.Value)
+                if (_lastModernAOActive)
                 {
-                    AmbientOcclusionModel.Settings ao = profile.ambientOcclusion.settings;
-                    ao.intensity = _cfg.AOIntensity.Value;
-                    ao.radius = _cfg.AORadius.Value;
-                    ao.sampleCount = _cfg.ActivePreset.Value == QualityPreset.Performance
-                        ? AmbientOcclusionModel.SampleCount.Lowest
-                        : (_cfg.ActivePreset.Value == QualityPreset.AAAUltra
-                            ? AmbientOcclusionModel.SampleCount.Medium
-                            : AmbientOcclusionModel.SampleCount.Low);
-                    ao.downsampling = _cfg.AODownsampling.Value;
-                    ao.ambientOnly = isDeferred;
-                    ao.forceForwardCompatibility = !isDeferred;
-                    ao.highPrecision = false;
-                    profile.ambientOcclusion.settings = ao;
+                    profile.ambientOcclusion.enabled = false;
+                }
+                else
+                {
+                    profile.ambientOcclusion.enabled = _cfg.EnableContactAO.Value;
+                    if (_cfg.EnableContactAO.Value)
+                    {
+                        AmbientOcclusionModel.Settings ao = profile.ambientOcclusion.settings;
+                        ao.intensity = _cfg.AOIntensity.Value;
+                        ao.radius = _cfg.AORadius.Value;
+                        ao.sampleCount = _cfg.ActivePreset.Value == QualityPreset.Performance
+                            ? AmbientOcclusionModel.SampleCount.Lowest
+                            : (_cfg.ActivePreset.Value == QualityPreset.AAAUltra
+                                ? AmbientOcclusionModel.SampleCount.Medium
+                                : AmbientOcclusionModel.SampleCount.Low);
+                        ao.downsampling = _cfg.AODownsampling.Value;
+                        ao.ambientOnly = isDeferred;
+                        ao.forceForwardCompatibility = !isDeferred;
+                        ao.highPrecision = false;
+                        profile.ambientOcclusion.settings = ao;
+                    }
                 }
             }
 
@@ -461,27 +491,34 @@ namespace RaftAAALighting
                 }
             }
 
-            // 5. Dithering (zero-cost anti-banding)
+            // 5. Dithering (handled inside Modern Uber-Post when active)
             if (profile.dithering != null)
             {
-                profile.dithering.enabled = _cfg.EnableDithering.Value;
+                profile.dithering.enabled = !_lastModernUberActive && _cfg.EnableDithering.Value;
             }
 
-            // 6. Subtle Cinematic Vignette
+            // 6. Subtle Cinematic Vignette (handled inside Modern Uber-Post when active)
             if (profile.vignette != null)
             {
-                profile.vignette.enabled = _cfg.EnableSubtleVignette.Value;
-                if (_cfg.EnableSubtleVignette.Value)
+                if (_lastModernUberActive)
                 {
-                    VignetteModel.Settings v = profile.vignette.settings;
-                    v.mode = VignetteModel.Mode.Classic;
-                    v.color = Color.black;
-                    v.center = new Vector2(0.5f, 0.5f);
-                    v.intensity = _cfg.VignetteIntensity.Value;
-                    v.smoothness = 0.45f;
-                    v.roundness = 1.0f;
-                    v.rounded = false;
-                    profile.vignette.settings = v;
+                    profile.vignette.enabled = false;
+                }
+                else
+                {
+                    profile.vignette.enabled = _cfg.EnableSubtleVignette.Value;
+                    if (_cfg.EnableSubtleVignette.Value)
+                    {
+                        VignetteModel.Settings v = profile.vignette.settings;
+                        v.mode = VignetteModel.Mode.Classic;
+                        v.color = Color.black;
+                        v.center = new Vector2(0.5f, 0.5f);
+                        v.intensity = _cfg.VignetteIntensity.Value;
+                        v.smoothness = 0.45f;
+                        v.roundness = 1.0f;
+                        v.rounded = false;
+                        profile.vignette.settings = v;
+                    }
                 }
             }
 

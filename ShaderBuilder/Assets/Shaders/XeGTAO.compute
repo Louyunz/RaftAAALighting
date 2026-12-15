@@ -1,0 +1,236 @@
+// RaftAAALighting — Modern Compute Shader XeGTAO (Ground Truth Ambient Occlusion)
+// Half-resolution horizon-based visibility integral (Jimenez et al. 2016 / Intel XeGTAO)
+// with depth-aware edge-preserving spatial bilateral denoise.
+// Reads Deferred G-Buffer depth & world normals directly (zero extra geometry passes).
+
+#pragma kernel CS_XeGTAO_Main
+#pragma kernel CS_XeGTAO_Denoise
+
+Texture2D<float>  _DepthTex;
+Texture2D<float4> _GBuffer2Tex;
+Texture2D<float2> _InAORaw;
+
+RWTexture2D<float2> _OutAORaw;
+RWTexture2D<float>  _OutAODenoised;
+
+SamplerState sampler_LinearClamp;
+SamplerState sampler_PointClamp;
+
+// x = radius (m), y = intensity, z = ndcYSign (-1 on DX11 top-left UV, +1 on OpenGL), w = frameIndex
+float4 _GTAOParams;
+// xy = (halfW, halfH), zw = (1/halfW, 1/halfH)
+float4 _GTAORes;
+// x = tanHalfFovX, y = tanHalfFovY, z = nearClip, w = farClip
+float4 _GTAOProjInfo;
+// Matches Unity _ZBufferParams (x = 1-far/near, y = far/near, z = x/far, w = y/far)
+float4 _GTAOZBufferParams;
+// Camera.worldToCameraMatrix (rotation part transforms GBuffer2 world normal to view space)
+float4x4 _GTAOWorldToView;
+
+static const float PI = 3.14159265359;
+static const float HALF_PI = 1.57079632679;
+
+float LinearEyeDepthFromRaw(float rawDepth)
+{
+    return 1.0 / (_GTAOZBufferParams.z * rawDepth + _GTAOZBufferParams.w);
+}
+
+float3 ReconstructViewPos(float2 uv, float viewZ)
+{
+    // Unity view space: +X right, +Y up, -Z forward
+    // On DX11 (top-left texture origin), uv.y=0 is top (+Y), so _GTAOParams.z = -1.0
+    float2 ndc = float2(uv.x * 2.0 - 1.0, (uv.y * 2.0 - 1.0) * _GTAOParams.z);
+    return float3(ndc.x * _GTAOProjInfo.x * viewZ, ndc.y * _GTAOProjInfo.y * viewZ, -viewZ);
+}
+
+// Fast Interleaved Gradient Noise for spatio-temporal slice rotation
+float IGN(float2 pos, float frameIdx)
+{
+    float2 p = pos + frameIdx * float2(5.588238, 5.588238);
+    return frac(52.9829189 * frac(0.06711056 * p.x + 0.00583715 * p.y));
+}
+
+float FastAcos(float x)
+{
+    float ax = abs(x);
+    float res = -0.156583 * ax + HALF_PI;
+    res *= sqrt(saturate(1.0 - ax));
+    return (x >= 0.0) ? res : (PI - res);
+}
+
+[numthreads(8, 8, 1)]
+void CS_XeGTAO_Main(uint3 id : SV_DispatchThreadID)
+{
+    uint halfW = (uint)_GTAORes.x;
+    uint halfH = (uint)_GTAORes.y;
+    if (id.x >= halfW || id.y >= halfH) return;
+
+    float2 uv = (float2(id.xy) + 0.5) * _GTAORes.zw;
+    float rawDepth = _DepthTex.SampleLevel(sampler_PointClamp, uv, 0);
+    float viewZ = LinearEyeDepthFromRaw(rawDepth);
+
+    // Early-out sky / far plane
+    if (viewZ >= _GTAOProjInfo.w * 0.96 || viewZ <= _GTAOProjInfo.z * 1.01)
+    {
+        _OutAORaw[id.xy] = float2(1.0, viewZ);
+        return;
+    }
+
+    float3 viewPos = ReconstructViewPos(uv, viewZ);
+    float3 viewDir = normalize(-viewPos);
+
+    // GBuffer2 stores world normal in [0,1] -> [-1,1]
+    float3 worldNormal = _GBuffer2Tex.SampleLevel(sampler_PointClamp, uv, 0).xyz * 2.0 - 1.0;
+    float nLenSq = dot(worldNormal, worldNormal);
+    if (nLenSq < 1e-4)
+    {
+        _OutAORaw[id.xy] = float2(1.0, viewZ);
+        return;
+    }
+    float3 viewNormal = normalize(mul((float3x3)_GTAOWorldToView, worldNormal * rsqrt(nLenSq)));
+
+    float effectRadius = max(_GTAOParams.x, 0.1);
+    float falloffRange = effectRadius * 0.65;
+    float falloffFrom = effectRadius * 0.35;
+    float falloffMul = -1.0 / max(falloffRange, 1e-4);
+    float falloffAdd = falloffFrom / max(falloffRange, 1e-4) + 1.0;
+
+    // Project world-space radius to half-res pixel radius
+    float screenRadius = (effectRadius * 0.5) / max(viewZ * _GTAOProjInfo.y, 1e-4) * _GTAORes.y;
+    screenRadius = clamp(screenRadius, 2.0, 44.0);
+
+    // Fade out very tiny sub-pixel radii at extreme distances
+    float distFade = saturate((screenRadius - 1.5) * 0.5);
+    if (distFade <= 0.001)
+    {
+        _OutAORaw[id.xy] = float2(1.0, viewZ);
+        return;
+    }
+
+    float noiseSlice = IGN(float2(id.xy), _GTAOParams.w);
+    float noiseStep  = IGN(float2(id.xy) + float2(13.0, 29.0), _GTAOParams.w);
+
+    const int SLICE_COUNT = 2;
+    const int STEPS_PER_SIDE = 3;
+
+    float visibility = 0.0;
+    float aspect = _GTAORes.y * _GTAORes.z; // halfH / halfW
+
+    [unroll]
+    for (int s = 0; s < SLICE_COUNT; s++)
+    {
+        float phi = (PI / SLICE_COUNT) * (float(s) + noiseSlice);
+        float cosPhi = cos(phi);
+        float sinPhi = sin(phi);
+        float2 omega = float2(cosPhi, sinPhi);
+
+        // Slice plane normal & projected surface normal
+        float3 dirVec = float3(cosPhi, sinPhi, 0.0);
+        float3 orthoDir = dirVec - dot(dirVec, viewDir) * viewDir;
+        float3 axisVec = normalize(cross(orthoDir, viewDir));
+        float3 projNormal = viewNormal - axisVec * dot(viewNormal, axisVec);
+        float projNormalLen = length(projNormal);
+
+        float signNorm = sign(dot(orthoDir, projNormal));
+        float cosNorm = saturate(dot(projNormal, viewDir) / max(projNormalLen, 1e-5));
+        float n = signNorm * FastAcos(cosNorm);
+
+        float lowHorizonCos0 = cos(n + HALF_PI);
+        float lowHorizonCos1 = cos(n - HALF_PI);
+        float horizonCos0 = lowHorizonCos0;
+        float horizonCos1 = lowHorizonCos1;
+
+        float2 stepDirUV = float2(omega.x * aspect, omega.y * _GTAOParams.z) * _GTAORes.zw;
+
+        [unroll]
+        for (int step = 0; step < STEPS_PER_SIDE; step++)
+        {
+            float fracStep = (float(step) + 0.15 + noiseStep * 0.85) / float(STEPS_PER_SIDE);
+            // Quadratic distribution puts more samples near the contact crevice!
+            float sampleDistPx = max(fracStep * fracStep * screenRadius, 1.0 + float(step));
+            float2 uvOffset = stepDirUV * sampleDistPx;
+
+            // Positive side
+            float2 uv0 = uv + uvOffset;
+            if (all(uv0 > 0.001) && all(uv0 < 0.999))
+            {
+                float d0 = _DepthTex.SampleLevel(sampler_PointClamp, uv0, 0);
+                float z0 = LinearEyeDepthFromRaw(d0);
+                float3 p0 = ReconstructViewPos(uv0, z0);
+                float3 delta0 = p0 - viewPos;
+                float len0 = length(delta0);
+                float weight0 = saturate(len0 * falloffMul + falloffAdd);
+                float shc0 = dot(delta0 / max(len0, 1e-5), viewDir);
+                shc0 = lerp(lowHorizonCos0, shc0, weight0);
+                horizonCos0 = max(horizonCos0, shc0);
+            }
+
+            // Negative side
+            float2 uv1 = uv - uvOffset;
+            if (all(uv1 > 0.001) && all(uv1 < 0.999))
+            {
+                float d1 = _DepthTex.SampleLevel(sampler_PointClamp, uv1, 0);
+                float z1 = LinearEyeDepthFromRaw(d1);
+                float3 p1 = ReconstructViewPos(uv1, z1);
+                float3 delta1 = p1 - viewPos;
+                float len1 = length(delta1);
+                float weight1 = saturate(len1 * falloffMul + falloffAdd);
+                float shc1 = dot(delta1 / max(len1, 1e-5), viewDir);
+                shc1 = lerp(lowHorizonCos1, shc1, weight1);
+                horizonCos1 = max(horizonCos1, shc1);
+            }
+        }
+
+        float h0 = -FastAcos(clamp(horizonCos1, -1.0, 1.0));
+        float h1 =  FastAcos(clamp(horizonCos0, -1.0, 1.0));
+        h0 = n + max(h0 - n, -HALF_PI);
+        h1 = n + min(h1 - n,  HALF_PI);
+
+        float iarc0 = (cosNorm + 2.0 * h0 * sin(n) - cos(2.0 * h0 - n)) * 0.25;
+        float iarc1 = (cosNorm + 2.0 * h1 * sin(n) - cos(2.0 * h1 - n)) * 0.25;
+        visibility += projNormalLen * (iarc0 + iarc1);
+    }
+
+    visibility = saturate(visibility / float(SLICE_COUNT));
+    // Slight ground-truth lift to prevent overly dark flat surfaces
+    float ao = lerp(1.0, pow(visibility, max(_GTAOParams.y * 1.45, 0.05)), distFade);
+    _OutAORaw[id.xy] = float2(saturate(ao), viewZ);
+}
+
+[numthreads(8, 8, 1)]
+void CS_XeGTAO_Denoise(uint3 id : SV_DispatchThreadID)
+{
+    uint halfW = (uint)_GTAORes.x;
+    uint halfH = (uint)_GTAORes.y;
+    if (id.x >= halfW || id.y >= halfH) return;
+
+    float2 center = _InAORaw[id.xy];
+    float centerAO = center.x;
+    float centerZ  = center.y;
+
+    float invDepthThresh = 1.0 / (centerZ * 0.035 + 0.04);
+    float sumAO = centerAO * 4.0;
+    float sumW  = 4.0;
+
+    static const int2 offsets[8] = {
+        int2(-1,  0), int2( 1,  0), int2( 0, -1), int2( 0,  1),
+        int2(-1, -1), int2( 1, -1), int2(-1,  1), int2( 1,  1)
+    };
+    static const float spatialW[8] = {
+        2.0, 2.0, 2.0, 2.0,
+        1.0, 1.0, 1.0, 1.0
+    };
+
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        int2 coord = clamp(int2(id.xy) + offsets[i], int2(0, 0), int2(halfW - 1, halfH - 1));
+        float2 sampleVal = _InAORaw[coord];
+        float dz = abs(sampleVal.y - centerZ) * invDepthThresh;
+        float w = spatialW[i] * exp(-dz * dz * 1.8);
+        sumAO += sampleVal.x * w;
+        sumW  += w;
+    }
+
+    _OutAODenoised[id.xy] = saturate(sumAO / max(sumW, 1e-4));
+}

@@ -69,6 +69,15 @@ namespace RaftAAALighting
         private bool _dirty = true;
         private bool _wasEnabled = true;
 
+        // Planar reflection throttling & per-layer distance culling (cuts planar reflection CPU+GPU cost by 50%+)
+        private RenderTexture _cachedPlanarRT;
+        private int _lastPlanarRenderFrame = -999;
+        private Quaternion _lastPlanarCamRot = Quaternion.identity;
+        private Vector3 _lastPlanarCamPos;
+        private bool _planarDidRenderThisCall;
+        private float[] _planarLayerCullDistances;
+        private float _lastBuiltCullMaxClip = -1f;
+
         // Original snapshots for clean Vanilla restore
         private float _origPlanarRes;
         private float _origPlanarRetinaRes;
@@ -109,6 +118,7 @@ namespace RaftAAALighting
             _water = null;
             _captured = false;
             _profileSnapshots.Clear();
+            ReleaseCachedPlanarRT();
             MirrorReflectionsActive = false;
             _lastAppliedSunVis = -1f;
             _lastAppliedOvercast = -1f;
@@ -117,6 +127,18 @@ namespace RaftAAALighting
             _nextScanTime = Time.unscaledTime + 1.0f;
             _nextProfileCheckTime = 0f;
             _dirty = true;
+        }
+
+        private void ReleaseCachedPlanarRT()
+        {
+            if (_cachedPlanarRT != null)
+            {
+                _cachedPlanarRT.Release();
+                Object.Destroy(_cachedPlanarRT);
+                _cachedPlanarRT = null;
+            }
+            _lastPlanarRenderFrame = -999;
+            _planarDidRenderThisCall = false;
         }
 
         /// <summary>
@@ -129,8 +151,11 @@ namespace RaftAAALighting
             if (destination == null || !_cfg.EnableWaterEnhancement.Value) return;
 
             QualityPreset preset = _cfg.ActivePreset.Value;
-            float maxClip = preset == QualityPreset.AAAUltra ? 520f : (preset == QualityPreset.Performance ? 280f : 380f);
+            float maxClip = preset == QualityPreset.AAAUltra ? 420f : (preset == QualityPreset.Performance ? 240f : 320f);
             destination.farClipPlane = source != null ? Mathf.Min(source.farClipPlane, maxClip) : maxClip;
+            // Forward rendering avoids allocating a full Deferred G-Buffer for the reflection camera!
+            destination.renderingPath = RenderingPath.Forward;
+            destination.depthTextureMode = DepthTextureMode.None;
             destination.allowMSAA = false;
             destination.useOcclusionCulling = false;
 
@@ -138,6 +163,105 @@ namespace RaftAAALighting
             {
                 destination.allowHDR = false;
             }
+
+            // Aggressive per-layer spherical distance culling for small props/items/players in reflections
+            EnsurePlanarLayerCullDistances(maxClip);
+            destination.layerCullDistances = _planarLayerCullDistances;
+            destination.layerCullSpherical = true;
+        }
+
+        private void EnsurePlanarLayerCullDistances(float maxClip)
+        {
+            if (_planarLayerCullDistances != null && Mathf.Abs(_lastBuiltCullMaxClip - maxClip) < 1f)
+                return;
+
+            _lastBuiltCullMaxClip = maxClip;
+            if (_planarLayerCullDistances == null)
+                _planarLayerCullDistances = new float[32];
+
+            for (int i = 0; i < 32; i++)
+                _planarLayerCullDistances[i] = maxClip;
+
+            // Trim small items, players, and particle layers aggressively in water reflections
+            float detailClip = Mathf.Min(maxClip, 55f);
+            _planarLayerCullDistances[11] = detailClip; // Item
+            _planarLayerCullDistances[19] = detailClip; // RemotePlayer
+            _planarLayerCullDistances[20] = detailClip; // LocalPlayer
+            _planarLayerCullDistances[21] = 1f;         // Particles
+        }
+
+        /// <summary>
+        /// Harmony Prefix on UltimateWater.PlanarReflection.RenderReflection(Camera camera, Camera reflectionCamera).
+        /// Throttles planar reflection rendering to every N frames (reusing cached RT on skipped frames with zero flicker)
+        /// while auto-refreshing immediately on fast camera turns/movement.
+        /// </summary>
+        public bool OnPlanarRenderReflectionPrefix(Camera sourceCamera, Camera reflectionCamera)
+        {
+            _planarDidRenderThisCall = false;
+
+            if (!_cfg.EnableWaterEnhancement.Value || !_cfg.EnableWaterMirrorReflections.Value)
+                return true;
+
+            int interval = _cfg.WaterReflectionUpdateInterval.Value;
+            if (interval <= 1 || sourceCamera == null || sourceCamera != Camera.main || reflectionCamera == null)
+                return true;
+
+            RenderTexture target = reflectionCamera.targetTexture;
+            if (target == null)
+                return true;
+
+            int frame = Time.frameCount;
+            bool cacheValid = _cachedPlanarRT != null
+                && _cachedPlanarRT.width == target.width
+                && _cachedPlanarRT.height == target.height
+                && _cachedPlanarRT.format == target.format;
+
+            if (cacheValid && (frame - _lastPlanarRenderFrame) < interval)
+            {
+                Transform camTr = sourceCamera.transform;
+                float angleDelta = Quaternion.Angle(_lastPlanarCamRot, camTr.rotation);
+                float posDeltaSq = (camTr.position - _lastPlanarCamPos).sqrMagnitude;
+
+                // Force immediate refresh on fast mouse flicks or rapid camera displacement
+                if (angleDelta < 4.5f && posDeltaSq < 1.44f)
+                {
+                    Graphics.Blit(_cachedPlanarRT, target);
+                    return false; // Skip expensive second world render pass!
+                }
+            }
+
+            _planarDidRenderThisCall = true;
+            return true;
+        }
+
+        public void OnPlanarRenderReflectionPostfix(Camera sourceCamera, Camera reflectionCamera)
+        {
+            if (!_planarDidRenderThisCall) return;
+            _planarDidRenderThisCall = false;
+
+            if (sourceCamera == null || reflectionCamera == null) return;
+            RenderTexture target = reflectionCamera.targetTexture;
+            if (target == null) return;
+
+            if (_cachedPlanarRT == null
+                || _cachedPlanarRT.width != target.width
+                || _cachedPlanarRT.height != target.height
+                || _cachedPlanarRT.format != target.format)
+            {
+                ReleaseCachedPlanarRT();
+                _cachedPlanarRT = new RenderTexture(target.width, target.height, 0, target.format, RenderTextureReadWrite.Default);
+                _cachedPlanarRT.name = "RaftAAA_CachedPlanarReflection";
+                _cachedPlanarRT.filterMode = FilterMode.Bilinear;
+                _cachedPlanarRT.wrapMode = TextureWrapMode.Clamp;
+                _cachedPlanarRT.useMipMap = false;
+                _cachedPlanarRT.hideFlags = HideFlags.DontSave;
+                _cachedPlanarRT.Create();
+            }
+
+            Graphics.Blit(target, _cachedPlanarRT);
+            _lastPlanarRenderFrame = Time.frameCount;
+            _lastPlanarCamRot = sourceCamera.transform.rotation;
+            _lastPlanarCamPos = sourceCamera.transform.position;
         }
 
         public void Tick()
@@ -507,7 +631,7 @@ namespace RaftAAALighting
 
             // Keep TransparentFX (layer 1) and IgnoreRaycast (layer 2) INCLUDED so glass domes, ramps, and island structures
             // reflect completely without missing meshes! Only exclude Water, UI, HandCamera, BuildQuad, and tiny dropped items.
-            int exclude = (1 << 4) | (1 << 5);
+            int exclude = (1 << 4) | (1 << 5) | (1 << 21); // Water, UI, Particles
             exclude |= LayerMasks.MASK_Water | LayerMasks.MASK_DroppedItem | LayerMasks.MASK_BuildQuad;
             int handLayer = LayerMask.NameToLayer("HandCamera");
             if (handLayer >= 0) exclude |= (1 << handLayer);
@@ -550,6 +674,7 @@ namespace RaftAAALighting
 
         public void Restore()
         {
+            ReleaseCachedPlanarRT();
             if (_water == null || !_captured) return;
 
             try

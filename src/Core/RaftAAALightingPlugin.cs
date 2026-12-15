@@ -24,6 +24,7 @@ namespace RaftAAALighting
         internal DeckPuddleAndRippleManager DeckPuddles { get; private set; }
         internal ShadowBudgetManager Shadows { get; private set; }
         internal PipelineAndVisualsManager Pipeline { get; private set; }
+        internal ModernPostProcessManager ModernPost { get; private set; }
         internal VolumetricCloudManager VolumetricClouds { get; private set; }
         internal MaterialRefinementManager Materials { get; private set; }
         internal WaterEnhancementManager Water { get; private set; }
@@ -42,6 +43,7 @@ namespace RaftAAALighting
             DeckPuddles = new DeckPuddleAndRippleManager(ModCfg, Weather, RainOcclusion);
             Shadows = new ShadowBudgetManager(ModCfg);
             Pipeline = new PipelineAndVisualsManager(ModCfg, Weather);
+            ModernPost = new ModernPostProcessManager(ModCfg, Weather);
             VolumetricClouds = new VolumetricCloudManager(ModCfg, Weather);
             Materials = new MaterialRefinementManager(ModCfg, Weather, RainOcclusion);
             Water = new WaterEnhancementManager(ModCfg, Weather);
@@ -82,6 +84,10 @@ namespace RaftAAALighting
                 {
                     VolumetricClouds.Dispose();
                 }
+                if (ModernPost != null)
+                {
+                    ModernPost.Dispose();
+                }
                 CachedPointShadowManager.UnloadSharedBundle();
                 if (Materials != null)
                 {
@@ -102,6 +108,7 @@ namespace RaftAAALighting
             DeckPuddles.OnSceneLoaded();
             Shadows.OnSceneLoaded();
             Pipeline.OnSceneLoaded();
+            ModernPost.OnSceneLoaded();
             VolumetricClouds.OnSceneLoaded();
             Materials.OnSceneLoaded();
             Water.OnSceneLoaded();
@@ -120,7 +127,8 @@ namespace RaftAAALighting
 
             RainOcclusion.Tick(cam);
             Shadows.Tick(cam);
-            Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights);
+            ModernPost.Tick(cam);
+            Pipeline.Tick(cam, Shadows.VisibleLights, Shadows.ShadowCastingLights, ModernPost.IsModernAOActive, ModernPost.IsModernUberPostActive);
             VolumetricClouds.Tick(cam);
             Materials.Tick(cam);
             DeckPuddles.Tick(cam);
@@ -339,6 +347,25 @@ namespace RaftAAALighting
             var inst = RaftAAALightingPlugin.Instance;
             if (inst != null && inst.Water != null)
                 inst.Water.OnPlanarSetCameraSettings(source, destination);
+        }
+
+        [HarmonyPatch(typeof(UltimateWater.PlanarReflection), "RenderReflection")]
+        [HarmonyPrefix]
+        private static bool PlanarReflection_RenderReflection_Prefix(Camera camera, Camera reflectionCamera)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Water != null)
+                return inst.Water.OnPlanarRenderReflectionPrefix(camera, reflectionCamera);
+            return true;
+        }
+
+        [HarmonyPatch(typeof(UltimateWater.PlanarReflection), "RenderReflection")]
+        [HarmonyPostfix]
+        private static void PlanarReflection_RenderReflection_Postfix(Camera camera, Camera reflectionCamera)
+        {
+            var inst = RaftAAALightingPlugin.Instance;
+            if (inst != null && inst.Water != null)
+                inst.Water.OnPlanarRenderReflectionPostfix(camera, reflectionCamera);
         }
 
         [HarmonyPatch(typeof(GraphicsSettingsBox), "ApplyCustomProperties")]

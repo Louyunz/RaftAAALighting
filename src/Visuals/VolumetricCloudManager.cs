@@ -15,7 +15,16 @@ namespace RaftAAALighting
     {
         private static readonly int IdTempCloudRT = Shader.PropertyToID("_RaftAAA_VolCloudHalfRT");
         private static readonly int IdCloudShapeTex = Shader.PropertyToID("_CloudShapeTex");
+        private static readonly int IdCloudHistoryTex = Shader.PropertyToID("_CloudHistoryTex");
+        private static readonly int IdCloudQuarterTex = Shader.PropertyToID("_CloudQuarterTex");
+        private static readonly int IdCloudReprojParams = Shader.PropertyToID("_CloudReprojParams");
+        private static readonly int IdCloudHalfResSize = Shader.PropertyToID("_CloudHalfResSize");
+        private static readonly int IdCloudPrevViewProj = Shader.PropertyToID("_CloudPrevViewProj");
         private static readonly int IdFrustumBL = Shader.PropertyToID("_CloudFrustumBL");
+
+        // 4x4 Bayer order (16 frames cover every pixel with maximal spatial uniformity -> 1/16 raymarch cost!)
+        private static readonly int[] Bayer4x4X = { 0, 2, 0, 2, 1, 3, 1, 3, 0, 2, 0, 2, 1, 3, 1, 3 };
+        private static readonly int[] Bayer4x4Y = { 0, 2, 2, 0, 1, 3, 3, 1, 1, 3, 3, 1, 0, 2, 2, 0 };
         private static readonly int IdFrustumBR = Shader.PropertyToID("_CloudFrustumBR");
         private static readonly int IdFrustumTL = Shader.PropertyToID("_CloudFrustumTL");
         private static readonly int IdFrustumTR = Shader.PropertyToID("_CloudFrustumTR");
@@ -43,6 +52,19 @@ namespace RaftAAALighting
         private CommandBuffer _shadowCmd;
         private Camera _attachedCam;
         private Camera _mainCam;
+
+        // 4x4 Checkerboard Temporal Reprojection persistent RTs (ping-pong history + 1/16 quarter RT)
+        private RenderTexture _historyRT0;
+        private RenderTexture _historyRT1;
+        private RenderTexture _quarterRT;
+        private RenderTargetIdentifier _idHistory0;
+        private RenderTargetIdentifier _idHistory1;
+        private RenderTargetIdentifier _idQuarter;
+        private int _pingPong;
+        private bool _historyValid;
+        private bool _lastReprojEnabled;
+        private Matrix4x4 _prevRotViewProj = Matrix4x4.identity;
+        private int _reprojSubIndex;
 
         private bool _initialized;
         private bool _loadFailed;
@@ -87,9 +109,11 @@ namespace RaftAAALighting
         public void OnSceneLoaded()
         {
             DetachCommandBuffer();
+            ReleaseTemporalRTs();
             _mainCam = null;
             _lastCmdW = 0;
             _lastCmdH = 0;
+            _historyValid = false;
             IsActive = false;
             ReseedSession();
         }
@@ -98,6 +122,7 @@ namespace RaftAAALighting
         {
             UnhookPreCull();
             DetachCommandBuffer();
+            ReleaseTemporalRTs();
             if (_cmd != null) { _cmd.Dispose(); _cmd = null; }
             if (_shadowCmd != null) { _shadowCmd.Dispose(); _shadowCmd = null; }
             if (_cloudMat != null) { UnityEngine.Object.Destroy(_cloudMat); _cloudMat = null; }
@@ -105,6 +130,14 @@ namespace RaftAAALighting
             _cloudShader = null;
             _initialized = false;
             IsActive = false;
+        }
+
+        private void ReleaseTemporalRTs()
+        {
+            if (_historyRT0 != null) { _historyRT0.Release(); UnityEngine.Object.Destroy(_historyRT0); _historyRT0 = null; }
+            if (_historyRT1 != null) { _historyRT1.Release(); UnityEngine.Object.Destroy(_historyRT1); _historyRT1 = null; }
+            if (_quarterRT != null) { _quarterRT.Release(); UnityEngine.Object.Destroy(_quarterRT); _quarterRT = null; }
+            _historyValid = false;
         }
 
         public void Tick(Camera cam)
@@ -130,6 +163,7 @@ namespace RaftAAALighting
             if (cam.transform.position.y < -0.35f)
             {
                 IsActive = false;
+                _historyValid = false;
                 if (_cmd != null) _cmd.Clear();
                 if (_shadowCmd != null) _shadowCmd.Clear();
                 return;
@@ -168,6 +202,44 @@ namespace RaftAAALighting
             Vector3 pos = cam.transform.position;
             _cloudMat.SetVector(IdCamPos, new Vector4(pos.x, pos.y, pos.z, cam.farClipPlane));
             _cloudMat.SetVector(IdCamForward, cam.transform.forward);
+
+            // Update 4x4 Checkerboard Temporal Reprojection matrices & ping-pong targets
+            bool reprojOn = _cfg.EnableCloudTemporalReprojection.Value && _historyRT0 != null && _historyRT1 != null && _quarterRT != null;
+            if (reprojOn && _cmd != null)
+            {
+                _reprojSubIndex = (_reprojSubIndex + 1) & 15;
+                int subX = Bayer4x4X[_reprojSubIndex];
+                int subY = Bayer4x4Y[_reprojSubIndex];
+
+                _pingPong ^= 1;
+                RenderTexture prevRT = (_pingPong == 0) ? _historyRT1 : _historyRT0;
+                RenderTargetIdentifier currId = (_pingPong == 0) ? _idHistory0 : _idHistory1;
+
+                _cloudMat.SetTexture(IdCloudHistoryTex, prevRT);
+                _cloudMat.SetTexture(IdCloudQuarterTex, _quarterRT);
+                _cloudMat.SetVector(IdCloudReprojParams, new Vector4(subX, subY, _historyValid ? 1f : 0f, 1f));
+                _cloudMat.SetVector(IdCloudHalfResSize, new Vector4(_lastCmdW, _lastCmdH, 1f / Mathf.Max(_lastCmdW, 1), 1f / Mathf.Max(_lastCmdH, 1)));
+                _cloudMat.SetMatrix(IdCloudPrevViewProj, _prevRotViewProj);
+
+                // Rebuild lightweight 3-Blit CommandBuffer (zero GC alloc; struct RenderTargetIdentifiers cached)
+                _cmd.Clear();
+                _cmd.Blit(BuiltinRenderTextureType.None, _idQuarter, _cloudMat, 0);
+                _cmd.Blit(BuiltinRenderTextureType.None, currId, _cloudMat, 3);
+                _cmd.Blit(currId, BuiltinRenderTextureType.CameraTarget, _cloudMat, 1);
+
+                // Store rotation-only View*Projection for next frame's sky reprojection (immune to walk/wave translation)
+                Matrix4x4 rotView = cam.worldToCameraMatrix;
+                rotView.m03 = 0f;
+                rotView.m13 = 0f;
+                rotView.m23 = 0f;
+                _prevRotViewProj = cam.projectionMatrix * rotView;
+                _historyValid = true;
+            }
+            else
+            {
+                _cloudMat.SetVector(IdCloudReprojParams, Vector4.zero);
+                _historyValid = false;
+            }
         }
 
         private void UpdateWeatherAndLightingUniforms()
@@ -284,23 +356,37 @@ namespace RaftAAALighting
         private void RebuildCommandBufferIfNeeded(Camera cam)
         {
             float scale = Mathf.Clamp(_cfg.CloudResolutionScale.Value, 0.25f, 1.0f);
-            int w = Mathf.Max(64, Mathf.RoundToInt(cam.pixelWidth * scale));
-            int h = Mathf.Max(64, Mathf.RoundToInt(cam.pixelHeight * scale));
+            int w = Mathf.Max(64, (Mathf.RoundToInt(cam.pixelWidth * scale) + 3) & ~3);
+            int h = Mathf.Max(64, (Mathf.RoundToInt(cam.pixelHeight * scale) + 3) & ~3);
             bool shadowOn = _cfg.EnableCloudShadows.Value;
+            bool reprojOn = _cfg.EnableCloudTemporalReprojection.Value;
 
             if (_cmd == null) return;
-            bool sizeChanged = (w != _lastCmdW || h != _lastCmdH || Mathf.Abs(scale - _lastResScale) >= 0.001f || _cmd.sizeInBytes == 0);
+            bool sizeChanged = (w != _lastCmdW || h != _lastCmdH || Mathf.Abs(scale - _lastResScale) >= 0.001f || reprojOn != _lastReprojEnabled || _cmd.sizeInBytes == 0);
             if (sizeChanged)
             {
                 _lastCmdW = w;
                 _lastCmdH = h;
                 _lastResScale = scale;
+                _lastReprojEnabled = reprojOn;
 
-                _cmd.Clear();
-                _cmd.GetTemporaryRT(IdTempCloudRT, w, h, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
-                _cmd.Blit(BuiltinRenderTextureType.None, IdTempCloudRT, _cloudMat, 0);
-                _cmd.Blit(IdTempCloudRT, BuiltinRenderTextureType.CameraTarget, _cloudMat, 1);
-                _cmd.ReleaseTemporaryRT(IdTempCloudRT);
+                if (reprojOn)
+                {
+                    EnsureTemporalRTs(w, h);
+                    _historyValid = false;
+                    // OnCameraPreCull populates _cmd with ping-pong RTs every frame
+                    _cmd.Clear();
+                }
+                else
+                {
+                    ReleaseTemporalRTs();
+                    _cloudMat.SetVector(IdCloudReprojParams, Vector4.zero);
+                    _cmd.Clear();
+                    _cmd.GetTemporaryRT(IdTempCloudRT, w, h, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+                    _cmd.Blit(BuiltinRenderTextureType.None, IdTempCloudRT, _cloudMat, 0);
+                    _cmd.Blit(IdTempCloudRT, BuiltinRenderTextureType.CameraTarget, _cloudMat, 1);
+                    _cmd.ReleaseTemporaryRT(IdTempCloudRT);
+                }
             }
 
             if (_shadowCmd != null && (sizeChanged || shadowOn != _lastShadowEnabled || (shadowOn && _shadowCmd.sizeInBytes == 0)))
@@ -312,6 +398,42 @@ namespace RaftAAALighting
                     _shadowCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _cloudMat, 2);
                 }
             }
+        }
+
+        private void EnsureTemporalRTs(int halfW, int halfH)
+        {
+            int qW = Mathf.Max(16, halfW / 4);
+            int qH = Mathf.Max(16, halfH / 4);
+
+            if (_historyRT0 != null && _historyRT0.width == halfW && _historyRT0.height == halfH
+                && _historyRT1 != null && _quarterRT != null && _quarterRT.width == qW && _quarterRT.height == qH)
+            {
+                return;
+            }
+
+            ReleaseTemporalRTs();
+
+            _historyRT0 = CreateCloudRT("RaftAAA_CloudHist0", halfW, halfH);
+            _historyRT1 = CreateCloudRT("RaftAAA_CloudHist1", halfW, halfH);
+            _quarterRT = CreateCloudRT("RaftAAA_CloudQuarter", qW, qH);
+
+            _idHistory0 = new RenderTargetIdentifier(_historyRT0);
+            _idHistory1 = new RenderTargetIdentifier(_historyRT1);
+            _idQuarter = new RenderTargetIdentifier(_quarterRT);
+            _historyValid = false;
+        }
+
+        private static RenderTexture CreateCloudRT(string name, int w, int h)
+        {
+            RenderTexture rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            rt.name = name;
+            rt.filterMode = FilterMode.Bilinear;
+            rt.wrapMode = TextureWrapMode.Clamp;
+            rt.useMipMap = false;
+            rt.autoGenerateMips = false;
+            rt.hideFlags = HideFlags.DontSave;
+            rt.Create();
+            return rt;
         }
 
         private void EnsureInitialized()

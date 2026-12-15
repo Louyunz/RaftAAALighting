@@ -19,11 +19,13 @@ Read this file first to locate the exact module without scanning the entire repo
   - `CachedPointShadowManager.Resources.cs`: Embedded `raftaaa_cachedshadows.bundle` loader, `RHalf` cubemap/scratch RT, bake camera setup, and unit light-sphere mesh builder.
   - `RaftShadowProxyManager.cs`: Combines static structural raft blocks into 12m×12m `ShadowsOnly` two-sided proxy chunks.
 - **`src/Visuals/`**
-  - `PipelineAndVisualsManager.cs`: Deferred/HDR enforcement, stable 4-cascade sun shadows, BSL color grading, bloom, SSAO, TAA/FXAA, SSR, volumetric quarter-res.
+  - `PipelineAndVisualsManager.cs`: Deferred/HDR enforcement, stable 4-cascade sun shadows, legacy PostProcessing v1 coordination (disables legacy SSAO/Bloom/ColorGrading/Vignette/Dither when ModernPost is active), TAA/FXAA, SSR, volumetric quarter-res.
+  - `ModernPostProcessManager.cs`: Compute Shader XeGTAO (`BeforeImageEffectsOpaque`) + 32-bit `RGB111110Float` Dual-Kawase HDR Bloom + Single-Pass AgX/BSL/RCAS Uber-Post (`BeforeImageEffects`).
+  - `VolumetricCloudManager.cs`: 3D Perlin-Worley raymarched clouds with 4×4 Bayer checkerboard temporal reprojection (1/16 raymarch pixels/frame) & ocean cloud shadows.
   - `MaterialRefinementManager.cs`: Lifecycle, `Tick`, pending renderer discovery & restore.
   - `MaterialRefinementManager.Wetness.cs`: Per-renderer outdoor rain wetness `MaterialPropertyBlock` updates using `RainOcclusionManager` sky exposure.
   - `MaterialRefinementManager.Textures.cs`: Shader property discovery, material classification, smooth/wet texture variants, procedural micro-detail normal generation.
-  - `WaterEnhancementManager.cs`: UltimateWater planar mirror reflections, SSS boost, azure tint, underwater clarity.
+  - `WaterEnhancementManager.cs`: UltimateWater planar mirror reflections (throttled cached-RT interval rendering + Forward path + per-layer spherical culling), SSS boost, azure tint, underwater clarity.
 - **`src/Weather/`**
   - `RainOcclusionManager.cs`: Rain/snow particle roof culling and non-shelter collider filtering.
   - `RainOcclusionManager.Heightmap.cs`: Amortized Raft-local structural heightmap, `TrySampleSkyExposure`, and exposed flat-deck sampling.
@@ -33,7 +35,10 @@ Read this file first to locate the exact module without scanning the entire repo
 - **`ShaderBuilder/Assets/`** (Compiled into embedded `raftaaa_cachedshadows.bundle`)
   - `Shaders/LocalDepthCubeCaster.shader`: Two-sided Raft-local linear depth cubemap caster.
   - `Shaders/CachedPointLightDeferred.shader`: Deferred `UNITY_BRDF_PBS` point light pass with 8-tap cube-corner PCF (`FilterMode.Point`).
-  - `Editor/BuildAssetBundle.cs`: Batchmode build + DX11 6-face orientation & tilted-raft self-test (`BuildAssetBundle.BuildAndVerify`).
+  - `Shaders/VolumetricClouds.shader`: 3D raymarched volumetric clouds, 4×4 checkerboard temporal reprojection (`Pass 3`), and ocean cloud shadows (`Pass 2`).
+  - `Shaders/XeGTAO.compute`: Half-res Compute Shader Ground Truth Ambient Occlusion + depth-aware bilateral denoise.
+  - `Shaders/ModernPostProcess.shader`: Multi-bounce XeGTAO apply, Dual-Kawase Bloom (Karis prefilter + 5-tap down + 9-tap tent up), and single-pass AgX/RCAS Uber-Post.
+  - `Editor/BuildAssetBundle.cs`: Batchmode build + DX11 6-face orientation, tilted-raft, VolumetricClouds, and ModernPostProcess/XeGTAO GPU self-tests (`BuildAssetBundle.BuildAndVerify`).
 
 ## 2. Frame Execution Order (`LateUpdate`)
 

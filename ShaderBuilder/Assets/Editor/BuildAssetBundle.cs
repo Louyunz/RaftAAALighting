@@ -27,6 +27,8 @@ public static class BuildAssetBundle
             VerifyDeferredLightingEndToEnd();
             Debug.Log("[RaftAAA Builder] Starting DX11 VolumetricClouds DeferredShading HDR self-test...");
             VerifyVolumetricCloudsEndToEnd();
+            Debug.Log("[RaftAAA Builder] Starting DX11 ModernPostProcess (XeGTAO Compute + Dual-Kawase Bloom + AgX) self-test...");
+            VerifyModernPostProcessEndToEnd();
 
             string bundleName = "raftaaa_cachedshadows.bundle";
             string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
@@ -39,7 +41,9 @@ public static class BuildAssetBundle
             {
                 "Assets/Shaders/LocalDepthCubeCaster.shader",
                 "Assets/Shaders/CachedPointLightDeferred.shader",
-                "Assets/Shaders/VolumetricClouds.shader"
+                "Assets/Shaders/VolumetricClouds.shader",
+                "Assets/Shaders/XeGTAO.compute",
+                "Assets/Shaders/ModernPostProcess.shader"
             };
 
             AssetBundleManifest manifest = BuildPipeline.BuildAssetBundles(
@@ -492,6 +496,176 @@ public static class BuildAssetBundle
         UnityEngine.Object.DestroyImmediate(occluder);
 
         if (!pass) throw new Exception("VolumetricClouds DX11 self-test failed!");
+    }
+
+    private static void VerifyModernPostProcessEndToEnd()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+        {
+            Debug.Log("[RaftAAA Builder] Null graphics device (-nographics); skipping ModernPostProcess GPU test.");
+            return;
+        }
+
+        ComputeShader gtaoCS = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Shaders/XeGTAO.compute");
+        Shader postShader = Shader.Find("RaftAAA/ModernPostProcess");
+        if (gtaoCS == null) throw new Exception("XeGTAO.compute could not be loaded!");
+        if (postShader == null || !postShader.isSupported) throw new Exception("ModernPostProcess shader missing or unsupported!");
+
+        int kMain = gtaoCS.FindKernel("CS_XeGTAO_Main");
+        int kDenoise = gtaoCS.FindKernel("CS_XeGTAO_Denoise");
+        if (kMain < 0 || kDenoise < 0) throw new Exception("XeGTAO kernels missing!");
+
+        // Create a simple 90-degree corner (floor + back wall) lit by a bright directional light
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.transform.position = new Vector3(0f, -0.5f, 4f);
+        floor.transform.localScale = new Vector3(10f, 1f, 10f);
+
+        GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.transform.position = new Vector3(0f, 2f, 6f);
+        wall.transform.localScale = new Vector3(10f, 5f, 1f);
+
+        GameObject lightObj = new GameObject("VerifySun");
+        Light sun = lightObj.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.intensity = 2.5f;
+        sun.color = Color.white;
+        lightObj.transform.rotation = Quaternion.Euler(45f, -30f, 0f);
+
+        GameObject camObj = new GameObject("ModernPostVerifyCam");
+        Camera cam = camObj.AddComponent<Camera>();
+        cam.transform.position = new Vector3(0f, 1.5f, 1.0f);
+        cam.transform.LookAt(new Vector3(0f, 0.5f, 6.0f));
+        cam.renderingPath = RenderingPath.DeferredShading;
+        cam.allowHDR = true;
+        cam.allowMSAA = false;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.25f, 0.45f, 0.85f, 1f);
+        cam.nearClipPlane = 0.2f;
+        cam.farClipPlane = 100f;
+
+        const int W = 256;
+        const int H = 256;
+        const int HW = 128;
+        const int HH = 128;
+
+        RenderTexture outRT = new RenderTexture(W, H, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+        outRT.Create();
+        cam.targetTexture = outRT;
+
+        RenderTexture aoRaw = new RenderTexture(HW, HH, 0, RenderTextureFormat.RGHalf, RenderTextureReadWrite.Linear);
+        aoRaw.enableRandomWrite = true;
+        aoRaw.Create();
+
+        RenderTexture aoDenoised = new RenderTexture(HW, HH, 0, RenderTextureFormat.RHalf, RenderTextureReadWrite.Linear);
+        aoDenoised.enableRandomWrite = true;
+        aoDenoised.Create();
+
+        Material postMat = new Material(postShader);
+        postMat.SetVector("_BloomPrefilterParams", new Vector4(1.0f, 0.4f, 12.0f, 0f));
+        postMat.SetVector("_BloomComposeParams", new Vector4(0.18f, 0.9f, 1f, 0f));
+        postMat.SetVector("_ColorGradeParams", new Vector4(1.0f, 1.06f, 1.15f, 0.04f));
+        postMat.SetVector("_UberPostFlags", new Vector4(1f, 0.08f, 1f, 0.25f));
+        postMat.SetVector("_LiftColor", new Vector4(0.96f, 0.99f, 1.04f, 0f));
+        postMat.SetVector("_GammaColor", new Vector4(1f, 1f, 1f, 0f));
+        postMat.SetVector("_GainColor", new Vector4(1.01f, 1f, 0.99f, 0f));
+        postMat.SetVector("_ModernMiscParams", new Vector4(1f, 0.85f, 0f, 0f));
+
+        float fovRad = cam.fieldOfView * Mathf.Deg2Rad;
+        float tanY = Mathf.Tan(fovRad * 0.5f);
+        float tanX = tanY * cam.aspect;
+        float zx = SystemInfo.usesReversedZBuffer ? (-1f + cam.farClipPlane / cam.nearClipPlane) : (1f - cam.farClipPlane / cam.nearClipPlane);
+        float zy = SystemInfo.usesReversedZBuffer ? 1f : (cam.farClipPlane / cam.nearClipPlane);
+        float ndcYSign = SystemInfo.graphicsUVStartsAtTop ? -1f : 1f;
+
+        gtaoCS.SetVector("_GTAOParams", new Vector4(0.8f, 1.0f, ndcYSign, 1f));
+        gtaoCS.SetVector("_GTAORes", new Vector4(HW, HH, 1f / HW, 1f / HH));
+        gtaoCS.SetVector("_GTAOProjInfo", new Vector4(tanX, tanY, cam.nearClipPlane, cam.farClipPlane));
+        gtaoCS.SetVector("_GTAOZBufferParams", new Vector4(zx, zy, zx / cam.farClipPlane, zy / cam.farClipPlane));
+        gtaoCS.SetMatrix("_GTAOWorldToView", cam.worldToCameraMatrix);
+
+        CommandBuffer gtaoCmd = new CommandBuffer();
+        gtaoCmd.SetComputeTextureParam(gtaoCS, kMain, "_DepthTex", BuiltinRenderTextureType.Depth);
+        gtaoCmd.SetComputeTextureParam(gtaoCS, kMain, "_GBuffer2Tex", BuiltinRenderTextureType.GBuffer2);
+        gtaoCmd.SetComputeTextureParam(gtaoCS, kMain, "_OutAORaw", aoRaw);
+        gtaoCmd.DispatchCompute(gtaoCS, kMain, (HW + 7) / 8, (HH + 7) / 8, 1);
+        gtaoCmd.SetComputeTextureParam(gtaoCS, kDenoise, "_InAORaw", aoRaw);
+        gtaoCmd.SetComputeTextureParam(gtaoCS, kDenoise, "_OutAODenoised", aoDenoised);
+        gtaoCmd.DispatchCompute(gtaoCS, kDenoise, (HW + 7) / 8, (HH + 7) / 8, 1);
+        gtaoCmd.SetGlobalTexture("_GTAOTex", aoDenoised);
+        gtaoCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, postMat, 0);
+
+        int idSrc = Shader.PropertyToID("_VerifySrc");
+        int idM0 = Shader.PropertyToID("_VerifyM0");
+        int idM1 = Shader.PropertyToID("_VerifyM1");
+        CommandBuffer postCmd = new CommandBuffer();
+        postCmd.GetTemporaryRT(idSrc, W, H, 0, FilterMode.Bilinear, RenderTextureFormat.RGB111110Float, RenderTextureReadWrite.Linear);
+        postCmd.GetTemporaryRT(idM0, HW, HH, 0, FilterMode.Bilinear, RenderTextureFormat.RGB111110Float, RenderTextureReadWrite.Linear);
+        postCmd.GetTemporaryRT(idM1, HW / 2, HH / 2, 0, FilterMode.Bilinear, RenderTextureFormat.RGB111110Float, RenderTextureReadWrite.Linear);
+        postCmd.Blit(BuiltinRenderTextureType.CameraTarget, idSrc);
+        postCmd.Blit(idSrc, idM0, postMat, 1);
+        postCmd.Blit(idM0, idM1, postMat, 2);
+        postCmd.Blit(idM1, idM0, postMat, 3);
+        postCmd.SetGlobalTexture("_BloomTex", idM0);
+        postCmd.Blit(idSrc, BuiltinRenderTextureType.CameraTarget, postMat, 4);
+        postCmd.ReleaseTemporaryRT(idM1);
+        postCmd.ReleaseTemporaryRT(idM0);
+        postCmd.ReleaseTemporaryRT(idSrc);
+
+        cam.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, gtaoCmd);
+        cam.AddCommandBuffer(CameraEvent.BeforeImageEffects, postCmd);
+        cam.Render();
+
+        // Read back final output and verify no NaN and valid non-black tonemapped values
+        RenderTexture prev = RenderTexture.active;
+        RenderTexture.active = outRT;
+        Texture2D readTex = new Texture2D(W, H, TextureFormat.RGBAHalf, false, true);
+        readTex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+        readTex.Apply();
+        Color centerPx = readTex.GetPixel(W / 2, H / 2);
+        Color skyPx = readTex.GetPixel(W / 2, H - 8);
+
+        RenderTexture.active = aoDenoised;
+        Texture2D aoTex = new Texture2D(HW, HH, TextureFormat.RGBAHalf, false, true);
+        aoTex.ReadPixels(new Rect(0, 0, HW, HH), 0, 0);
+        aoTex.Apply();
+        float minAO = 1f, maxAO = 0f;
+        for (int y = 0; y < HH; y += 2)
+        {
+            for (int x = 0; x < HW; x += 2)
+            {
+                float v = aoTex.GetPixel(x, y).r;
+                if (float.IsNaN(v) || float.IsInfinity(v))
+                    throw new Exception("XeGTAO produced NaN/Inf!");
+                if (v < minAO) minAO = v;
+                if (v > maxAO) maxAO = v;
+            }
+        }
+        RenderTexture.active = prev;
+
+        bool pass = !float.IsNaN(centerPx.r) && !float.IsNaN(skyPx.r)
+            && centerPx.r > 0.01f && centerPx.r < 1.5f
+            && minAO < 0.92f && maxAO > 0.95f;
+
+        Debug.Log(string.Format(
+            "[RaftAAA Builder] ModernPostProcess DX11 test: center={0}, sky={1}, XeGTAO range=[{2:F3}..{3:F3}] -> {4}",
+            centerPx, skyPx, minAO, maxAO, pass ? "PASS" : "FAIL"));
+
+        cam.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, gtaoCmd);
+        cam.RemoveCommandBuffer(CameraEvent.BeforeImageEffects, postCmd);
+        gtaoCmd.Dispose();
+        postCmd.Dispose();
+        UnityEngine.Object.DestroyImmediate(readTex);
+        UnityEngine.Object.DestroyImmediate(aoTex);
+        UnityEngine.Object.DestroyImmediate(postMat);
+        aoRaw.Release(); UnityEngine.Object.DestroyImmediate(aoRaw);
+        aoDenoised.Release(); UnityEngine.Object.DestroyImmediate(aoDenoised);
+        outRT.Release(); UnityEngine.Object.DestroyImmediate(outRT);
+        UnityEngine.Object.DestroyImmediate(camObj);
+        UnityEngine.Object.DestroyImmediate(lightObj);
+        UnityEngine.Object.DestroyImmediate(wall);
+        UnityEngine.Object.DestroyImmediate(floor);
+
+        if (!pass) throw new Exception("ModernPostProcess DX11 self-test failed!");
     }
 
     private static Mesh BuildOutwardUnitSphere(int lonSegments, int latSegments)
