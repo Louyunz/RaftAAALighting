@@ -692,17 +692,10 @@ namespace RaftAAALighting
                     Shader.SetGlobalVector(IdAzureBm, new Vector4(bm.x * bmScale, bm.y * bmScale, bm.z * bmScale, bm.w));
 
                     float km = Shader.GetGlobalFloat(IdAzureKm);
-                    Shader.SetGlobalFloat(IdAzureKm, km * Mathf.Lerp(1.0f, 0.42f, t));
+                    Shader.SetGlobalFloat(IdAzureKm, km * Mathf.Lerp(1.0f, 0.52f, t));
 
                     float scat = Shader.GetGlobalFloat(IdAzureScattering);
-                    Shader.SetGlobalFloat(IdAzureScattering, scat * Mathf.Lerp(1.0f, 0.72f, t));
-
-                    // Keep the solar disk crisp and distinct (not washed out by haze)
-                    float sunDisk = Shader.GetGlobalFloat(IdAzureSunDiskIntensity);
-                    if (sunDisk > 0.01f)
-                    {
-                        Shader.SetGlobalFloat(IdAzureSunDiskIntensity, sunDisk * Mathf.Lerp(1.0f, 1.18f, t));
-                    }
+                    Shader.SetGlobalFloat(IdAzureScattering, scat * Mathf.Lerp(1.0f, 0.78f, t));
 
                     // Reduce clear-day sky fog-blend bleed so horizon haze doesn't wash over the sun
                     float fogBlend = Shader.GetGlobalFloat(IdAzureFogBlend);
@@ -710,6 +703,20 @@ namespace RaftAAALighting
 
                     float hFogBlend = Shader.GetGlobalFloat(IdAzureHeightFogBlend);
                     Shader.SetGlobalFloat(IdAzureHeightFogBlend, hFogBlend * Mathf.Lerp(1.0f, 0.50f, t));
+                }
+            }
+
+            // Boost solar disk intensity in HDR so AgX/ACES tonemapping renders a blazing radiant sun instead of a dim grey disc!
+            if (_cfg.EnableAAAVisuals.Value && _cfg.EnableHDR.Value)
+            {
+                float clearSun = _weather != null
+                    ? Mathf.Clamp01(_weather.SunVisibility * (1f - _weather.FogFactor * 0.85f) * (1f - _weather.NightFactor))
+                    : 1f;
+                float sunDisk = Shader.GetGlobalFloat(IdAzureSunDiskIntensity);
+                if (sunDisk > 0.01f && clearSun > 0.01f)
+                {
+                    float hdrBoost = Mathf.Lerp(1.0f, 3.2f * Mathf.Clamp(_cfg.SunBrightness.Value, 0.5f, 3.5f), clearSun);
+                    Shader.SetGlobalFloat(IdAzureSunDiskIntensity, sunDisk * hdrBoost);
                 }
             }
 

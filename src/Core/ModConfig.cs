@@ -137,6 +137,7 @@ namespace RaftAAALighting
         // 8. Volumetric Clouds & Sun Haze Fix
         public ConfigEntry<bool> FixHazySun;
         public ConfigEntry<float> SunClarity;
+        public ConfigEntry<float> SunBrightness;
         public ConfigEntry<bool> EnableVolumetricClouds;
         public ConfigEntry<bool> EnableCloudTemporalReprojection;
         public ConfigEntry<float> CloudResolutionScale;
@@ -358,6 +359,8 @@ namespace RaftAAALighting
                 "Clear excessive Mie haze, directional volumetric skybox glare, and wide bloom halo so the sun looks crisp on clear days.");
             SunClarity = config.Bind("8. Volumetric Clouds & Sun", "SunClarity", 0.85f,
                 new ConfigDescription("Strength of clear-day sun & sky haze removal (0 = vanilla hazy sun, 1 = crystal-clear sky).", new AcceptableValueRange<float>(0.0f, 1.0f)));
+            SunBrightness = config.Bind("8. Volumetric Clouds & Sun", "SunBrightness", 1.35f,
+                new ConfigDescription("HDR solar disk luminance multiplier (restores blazing bright sun under AgX HDR tonemapping).", new AcceptableValueRange<float>(0.5f, 3.5f)));
             EnableVolumetricClouds = config.Bind("8. Volumetric Clouds & Sun", "EnableVolumetricClouds", true,
                 "Enable 3D raymarched volumetric clouds synchronized with Raft's internal WeatherManager & AzureSkyController.");
             EnableCloudTemporalReprojection = config.Bind("8. Volumetric Clouds & Sun", "EnableCloudTemporalReprojection", true,

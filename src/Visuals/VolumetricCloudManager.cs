@@ -5,6 +5,15 @@ using UnityEngine.Rendering;
 
 namespace RaftAAALighting
 {
+    public enum CloudDebugPreset
+    {
+        Auto = 0,
+        SunnyCotton = 1,
+        TyndallRays = 2,
+        RollingStorm = 3,
+        GoldenSunset = 4
+    }
+
     /// <summary>
     /// Renders 3D raymarched volumetric clouds (Perlin-Worley 3D noise + dual-lobe Henyey-Greenstein +
     /// 3D directional self-shadowing + Beer-Powder multi-scattering + internal thunderstorm lightning)
@@ -45,6 +54,8 @@ namespace RaftAAALighting
         private static readonly int IdCloudShadowMapTex = Shader.PropertyToID("_CloudShadowMapTex");
         private static readonly int IdCloudShadowMapBounds = Shader.PropertyToID("_CloudShadowMapBounds");
         private static readonly int IdCloudGodRayParams = Shader.PropertyToID("_CloudGodRayParams");
+        private static readonly int IdCloudMaskTex = Shader.PropertyToID("_CloudMaskTex");
+        private static readonly int IdCloudSunScreenPos = Shader.PropertyToID("_CloudSunScreenPos");
 
         private readonly ModConfig _cfg;
         private readonly WeatherAtmosphereTracker _weather;
@@ -61,15 +72,19 @@ namespace RaftAAALighting
         private RenderTexture _historyRT0;
         private RenderTexture _historyRT1;
         private RenderTexture _quarterRT;
+        private RenderTexture _directCloudRT;
         private RenderTexture _cloudShadowMapRT;
         private RenderTargetIdentifier _idHistory0;
         private RenderTargetIdentifier _idHistory1;
         private RenderTargetIdentifier _idQuarter;
+        private RenderTargetIdentifier _idDirectCloud;
         private RenderTargetIdentifier _idCloudShadowMap;
         private int _lastShadowMapBakeFrame = -999;
         private Vector2 _lastShadowMapCenterXZ;
         private bool _cloudShadowMapValid;
         public int AdaptiveStepOverride { get; set; }
+        public CloudDebugPreset DebugPreset { get; set; }
+        private Vector3 _lastLightDir = new Vector3(0.3f, 0.7f, 0.5f).normalized;
         private int _pingPong;
         private bool _historyValid;
         private bool _lastReprojEnabled;
@@ -148,6 +163,7 @@ namespace RaftAAALighting
             if (_historyRT0 != null) { _historyRT0.Release(); UnityEngine.Object.Destroy(_historyRT0); _historyRT0 = null; }
             if (_historyRT1 != null) { _historyRT1.Release(); UnityEngine.Object.Destroy(_historyRT1); _historyRT1 = null; }
             if (_quarterRT != null) { _quarterRT.Release(); UnityEngine.Object.Destroy(_quarterRT); _quarterRT = null; }
+            if (_directCloudRT != null) { _directCloudRT.Release(); UnityEngine.Object.Destroy(_directCloudRT); _directCloudRT = null; }
             if (_cloudShadowMapRT != null) { _cloudShadowMapRT.Release(); UnityEngine.Object.Destroy(_cloudShadowMapRT); _cloudShadowMapRT = null; }
             _historyValid = false;
             _cloudShadowMapValid = false;
@@ -276,6 +292,7 @@ namespace RaftAAALighting
 
             // Update 4x4 Checkerboard Temporal Reprojection matrices & ping-pong targets
             bool reprojOn = _cfg.EnableCloudTemporalReprojection.Value && _historyRT0 != null && _historyRT1 != null && _quarterRT != null;
+            RenderTexture activeCloudMaskRT = null;
             if (reprojOn && _cmd != null)
             {
                 _reprojSubIndex = (_reprojSubIndex + 1) & 15;
@@ -284,7 +301,9 @@ namespace RaftAAALighting
 
                 _pingPong ^= 1;
                 RenderTexture prevRT = (_pingPong == 0) ? _historyRT1 : _historyRT0;
+                RenderTexture currRT = (_pingPong == 0) ? _historyRT0 : _historyRT1;
                 RenderTargetIdentifier currId = (_pingPong == 0) ? _idHistory0 : _idHistory1;
+                activeCloudMaskRT = currRT;
 
                 _cloudMat.SetTexture(IdCloudHistoryTex, prevRT);
                 _cloudMat.SetTexture(IdCloudQuarterTex, _quarterRT);
@@ -310,6 +329,20 @@ namespace RaftAAALighting
             {
                 _cloudMat.SetVector(IdCloudReprojParams, Vector4.zero);
                 _historyValid = false;
+                activeCloudMaskRT = _directCloudRT;
+            }
+
+            // Bind rendered cloud mask & screen-space sun position for real-cloud radial Tyndall crepuscular rays (Pass 5)
+            float sunDot = Vector3.Dot(fwd, _lastLightDir);
+            Vector3 sunVP = cam.WorldToViewportPoint(pos + _lastLightDir * 500f);
+            if (activeCloudMaskRT != null)
+            {
+                _cloudMat.SetTexture(IdCloudMaskTex, activeCloudMaskRT);
+                _cloudMat.SetVector(IdCloudSunScreenPos, new Vector4(sunVP.x, sunVP.y, sunDot, 1f));
+            }
+            else
+            {
+                _cloudMat.SetVector(IdCloudSunScreenPos, new Vector4(sunVP.x, sunVP.y, sunDot, 0f));
             }
         }
 
@@ -332,6 +365,55 @@ namespace RaftAAALighting
             float thunderFlash = _weather != null ? _weather.ThunderFlashIntensity : 0.0f;
             float sunElev = _weather != null ? _weather.SunElevation : 0.5f;
 
+            float debugGodRayBoost = 1.0f;
+            bool debugForceSunsetTint = false;
+            if (DebugPreset != CloudDebugPreset.Auto)
+            {
+                switch (DebugPreset)
+                {
+                    case CloudDebugPreset.SunnyCotton:
+                        coverage = Mathf.Clamp01(0.36f + covBias);
+                        density = 1.08f * _cfg.CloudDensityScale.Value;
+                        wispy = 0.22f;
+                        stormDark = 0.0f;
+                        altOffset = 20f;
+                        fogFactor = 0.0f;
+                        thunderFlash = 0.0f;
+                        break;
+                    case CloudDebugPreset.TyndallRays:
+                        coverage = Mathf.Clamp01(0.54f + covBias);
+                        density = 1.18f * _cfg.CloudDensityScale.Value;
+                        wispy = 0.20f;
+                        stormDark = 0.14f;
+                        altOffset = -60f;
+                        fogFactor = 0.0f;
+                        thunderFlash = 0.0f;
+                        debugGodRayBoost = 1.65f;
+                        break;
+                    case CloudDebugPreset.RollingStorm:
+                        coverage = 0.98f;
+                        density = 1.92f * _cfg.CloudDensityScale.Value;
+                        wispy = 0.08f;
+                        stormDark = 0.94f;
+                        altOffset = -360f;
+                        fogFactor = 0.18f;
+                        thunderFlash = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(_cloudTime * 0.9f) * Mathf.Sin(_cloudTime * 3.1f)), 16f) * 0.85f;
+                        break;
+                    case CloudDebugPreset.GoldenSunset:
+                        coverage = Mathf.Clamp01(0.48f + covBias);
+                        density = 1.12f * _cfg.CloudDensityScale.Value;
+                        wispy = 0.25f;
+                        stormDark = 0.10f;
+                        altOffset = -40f;
+                        fogFactor = 0.05f;
+                        thunderFlash = 0.0f;
+                        debugGodRayBoost = 1.45f;
+                        debugForceSunsetTint = true;
+                        break;
+                }
+                EffectiveCoverage = coverage;
+            }
+
             float altMin = Mathf.Clamp(850f + altOffset, 500f, 1380f);
             float altMax = altMin + Mathf.Lerp(2100f, 3050f, coverage);
             // Flat-ocean slab with smooth horizon perspective compression (no artificial Earth-curvature gap!)
@@ -353,6 +435,11 @@ namespace RaftAAALighting
             float cloudType = Mathf.Clamp01(baseCloudType + _sessionTypeBiasJitter * clearVariety);
             float cirrusAmt = Mathf.Clamp01(baseCirrusAmt + (baseCirrusAmt > 0.05f ? _sessionCirrusJitter * clearVariety : 0f));
             float altoAmt = Mathf.Clamp01(baseAltoAmt + (baseAltoAmt > 0.05f ? _sessionAltoJitter * clearVariety : 0f));
+            if (DebugPreset == CloudDebugPreset.SunnyCotton) { cloudType = 0.56f; cirrusAmt = 0.38f; altoAmt = 0.18f; }
+            else if (DebugPreset == CloudDebugPreset.TyndallRays) { cloudType = 0.62f; cirrusAmt = 0.25f; altoAmt = 0.20f; }
+            else if (DebugPreset == CloudDebugPreset.RollingStorm) { cloudType = 0.96f; cirrusAmt = 0.0f; altoAmt = 0.0f; }
+            else if (DebugPreset == CloudDebugPreset.GoldenSunset) { cloudType = 0.58f; cirrusAmt = 0.50f; altoAmt = 0.30f; }
+
             float windDirRad = _weather != null ? _weather.CloudWindDirectionRad : 0.38f;
             _cloudMat.SetVector(IdTypeParams, new Vector4(cloudType, cirrusAmt, altoAmt, windDirRad));
 
@@ -413,6 +500,22 @@ namespace RaftAAALighting
                 }
             }
 
+            if (debugForceSunsetTint)
+            {
+                directColor = new Color(2.65f, 1.25f, 0.55f);
+                ambTop = new Color(0.28f, 0.24f, 0.44f);
+                ambBot = new Color(0.36f, 0.20f, 0.22f);
+                horizonCol = new Color(0.85f, 0.45f, 0.30f);
+                sunElev = Mathf.Max(sunElev, 0.18f);
+                nightFactor = 0.0f;
+            }
+            else if (DebugPreset == CloudDebugPreset.SunnyCotton || DebugPreset == CloudDebugPreset.TyndallRays)
+            {
+                sunElev = Mathf.Max(sunElev, 0.32f);
+                nightFactor = 0.0f;
+            }
+
+            _lastLightDir = lightDir;
             float silverLining = Mathf.Lerp(1.15f, 0.25f, Mathf.Max(stormDark, nightFactor));
             _cloudMat.SetVector(IdLightDir, new Vector4(lightDir.x, lightDir.y, lightDir.z, sunElev));
             _cloudMat.SetVector(IdLightColor, new Vector4(directColor.r, directColor.g, directColor.b, silverLining));
@@ -423,7 +526,7 @@ namespace RaftAAALighting
             float shadowStrength = _cfg.EnableCloudShadows.Value ? Mathf.Clamp01(_cfg.CloudShadowStrength.Value) : 0f;
             _cloudMat.SetVector(IdShadowParams, new Vector4(shadowStrength, 2600f, 1.0f, 0f));
 
-            float godRayIntensity = _cfg.EnableCloudGodRays.Value ? Mathf.Clamp(_cfg.CloudGodRayIntensity.Value, 0f, 2.0f) : 0f;
+            float godRayIntensity = _cfg.EnableCloudGodRays.Value ? Mathf.Clamp(_cfg.CloudGodRayIntensity.Value * debugGodRayBoost, 0f, 3.0f) : 0f;
             _cloudMat.SetVector(IdCloudGodRayParams, new Vector4(godRayIntensity, 2400f, 1.0f, 3.0f));
         }
 
@@ -454,12 +557,12 @@ namespace RaftAAALighting
                 else
                 {
                     ReleaseTemporalRTs();
+                    _directCloudRT = CreateCloudRT("RaftAAA_CloudDirect", w, h);
+                    _idDirectCloud = new RenderTargetIdentifier(_directCloudRT);
                     _cloudMat.SetVector(IdCloudReprojParams, Vector4.zero);
                     _cmd.Clear();
-                    _cmd.GetTemporaryRT(IdTempCloudRT, w, h, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
-                    _cmd.Blit(BuiltinRenderTextureType.None, IdTempCloudRT, _cloudMat, 0);
-                    _cmd.Blit(IdTempCloudRT, BuiltinRenderTextureType.CameraTarget, _cloudMat, 1);
-                    _cmd.ReleaseTemporaryRT(IdTempCloudRT);
+                    _cmd.Blit(BuiltinRenderTextureType.None, _idDirectCloud, _cloudMat, 0);
+                    _cmd.Blit(_idDirectCloud, BuiltinRenderTextureType.CameraTarget, _cloudMat, 1);
                 }
             }
 

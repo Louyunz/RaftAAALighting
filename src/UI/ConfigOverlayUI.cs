@@ -356,9 +356,22 @@ namespace RaftAAALighting
             GUILayout.Label("8. 3D 体积云与太阳清晰度 / Volumetric Clouds & Sun", _headerStyle);
             changed |= DrawToggle("修复太阳雾蒙蒙 (消除过度Mie雾霾与眩光)", _cfg.FixHazySun);
             changed |= DrawFloatSlider("晴天太阳与天空通透度 (Sun Clarity)", _cfg.SunClarity, 0.0f, 1.0f);
+            changed |= DrawFloatSlider("HDR 太阳圆盘亮度 (Sun Brightness)", _cfg.SunBrightness, 0.5f, 3.5f);
             changed |= DrawToggle("启用 3D 体积云 (自动同步游戏内部天气/雷暴/风速)", _cfg.EnableVolumetricClouds);
             if (_cfg.EnableVolumetricClouds.Value)
             {
+                if (_clouds != null)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("体积云预设:", GUILayout.Width(76f));
+                    if (DrawEnumButton("自动", _clouds.DebugPreset == CloudDebugPreset.Auto)) _clouds.DebugPreset = CloudDebugPreset.Auto;
+                    if (DrawEnumButton("棉花糖", _clouds.DebugPreset == CloudDebugPreset.SunnyCotton)) _clouds.DebugPreset = CloudDebugPreset.SunnyCotton;
+                    if (DrawEnumButton("耶稣光", _clouds.DebugPreset == CloudDebugPreset.TyndallRays)) _clouds.DebugPreset = CloudDebugPreset.TyndallRays;
+                    if (DrawEnumButton("翻滚乌云", _clouds.DebugPreset == CloudDebugPreset.RollingStorm)) _clouds.DebugPreset = CloudDebugPreset.RollingStorm;
+                    if (DrawEnumButton("火烧云", _clouds.DebugPreset == CloudDebugPreset.GoldenSunset)) _clouds.DebugPreset = CloudDebugPreset.GoldenSunset;
+                    GUILayout.EndHorizontal();
+                }
+                changed |= DrawToggle("4x4 棋盘时域重投影 (关闭可得原生最锐画质)", _cfg.EnableCloudTemporalReprojection);
                 changed |= DrawFloatSlider("体积云渲染分辨率 (推荐 0.50 半分辨率)", _cfg.CloudResolutionScale, 0.25f, 1.0f);
                 changed |= DrawIntSlider("光线步进精度 (Steps)", _cfg.CloudRaymarchSteps, 16, 56);
                 changed |= DrawFloatSlider("云量手动微调 (0=完全按天气同步)", _cfg.CloudCoverageOffset, -0.35f, 0.35f);
