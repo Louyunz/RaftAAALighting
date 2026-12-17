@@ -835,20 +835,21 @@ Shader "RaftAAA/VolumetricClouds"
                 float sDepth = SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(curUV, 0.0, 0.0));
                 float skyOpen = step(0.995, Linear01Depth(sDepth));
 
-                // Long-reach golden shaft envelope around the sun
+                // Controlled solar shaft envelope so beams stay distinct without washing out open blue sky
                 float dSun = length(curUV - sunUV);
-                float sunHalo = exp(-dSun * 1.55);
+                float sunHalo = exp(-dSun * 2.55);
 
                 radialSum += (cloudGap * skyOpen) * sunHalo * decay;
                 weightSum += decay;
-                decay *= 0.955;
+                decay *= 0.945;
             }
 
             float radialAvg = radialSum / max(weightSum, 1e-4);
-            // Contrast curve sharpens individual rays vs shadowed cloud-blocked lanes
+            // Contrast curve sharpens individual rays vs shadowed cloud-blocked lanes while preventing sky whiteout
             float fgAllow = (lin01 >= 0.9985) ? 1.0 : smoothstep(10.0, 32.0, sceneDist);
-            float angleFalloff = pow(saturate(cosTheta), 1.6);
-            radialEnergy = pow(saturate(radialAvg), 1.25) * sunEdgeMask * fgAllow * angleFalloff * 1.35;
+            float angleFalloff = pow(saturate(cosTheta), 2.2);
+            // Keep open-sky radial contribution gentle (~0.22 max) so AgX & Bloom never blow out the sky
+            radialEnergy = pow(saturate(radialAvg), 1.45) * sunEdgeMask * fgAllow * angleFalloff * 0.28;
         }
 
         // --- Mechanism B: World-Space Volumetric Ocean Sunbeams (works at ALL camera angles!) ---
@@ -912,14 +913,15 @@ Shader "RaftAAA/VolumetricClouds"
                     float nearFade = smoothstep(20.0, 75.0, tSample);
                     float farExtinct = exp(-tSample * 0.00042);
 
-                    accumShaft += inSunbeam * heightFalloff * seaMistBoost * borderFade * nearFade * farExtinct * (stepLen * 0.00145);
+                    accumShaft += inSunbeam * heightFalloff * seaMistBoost * borderFade * nearFade * farExtinct * (stepLen * 0.00052);
                 }
 
-                float forwardLobe = HG(cosTheta, 0.72) * 1.25;
-                float midLobe     = HG(cosTheta, 0.28) * 1.65;
-                float sideFloor   = 0.18;
+                // Clamp forward-scattering peak so looking directly at the sun never triggers an HDR whiteout
+                float forwardLobe = min(HG(cosTheta, 0.65), 0.72) * 0.85;
+                float midLobe     = HG(cosTheta, 0.25) * 0.95;
+                float sideFloor   = 0.14;
                 float phase = (forwardLobe + midLobe + sideFloor) * _CloudGodRayParams.z;
-                worldEnergy = accumShaft * phase * 0.85;
+                worldEnergy = accumShaft * phase * 0.42;
             }
         }
 
@@ -929,11 +931,14 @@ Shader "RaftAAA/VolumetricClouds"
 
         // Warm sunlit golden-cream tint (richer golden-amber during sunrise/sunset)
         float lowSunWarm = 1.0 - smoothstep(0.06, 0.42, sunElev);
-        float3 sunTint = lerp(float3(1.05, 0.98, 0.86), float3(1.36, 0.84, 0.50), lowSunWarm * 0.72);
-        float3 shaftCol = _CloudLightColor.rgb * sunTint * totalEnergy;
+        float3 sunTint = lerp(float3(1.04, 0.97, 0.86), float3(1.32, 0.82, 0.48), lowSunWarm * 0.72);
+        // Normalize direct light luminance so midday HDR light color doesn't over-drive additive shafts
+        float3 normLight = _CloudLightColor.rgb / max(1.0, max(_CloudLightColor.r, max(_CloudLightColor.g, _CloudLightColor.b)));
+        float3 shaftCol = normLight * sunTint * totalEnergy;
 
-        // Soft HDR shoulder so shafts stay silky and luminous without blowing out AgX/Bloom
-        shaftCol = shaftCol / (1.0 + shaftCol * 0.35);
+        // Hard-bounded soft HDR shoulder (asymptote = 0.38 linear) so shafts stay crisp and silky without ever blowing out sky/Bloom
+        const float MAX_SHAFT_HDR = 0.38;
+        shaftCol = shaftCol / (1.0 + shaftCol / MAX_SHAFT_HDR);
         return half4(max(shaftCol, 0.0), 1.0h);
     }
 

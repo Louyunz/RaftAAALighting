@@ -715,8 +715,8 @@ namespace RaftAAALighting
                 float sunDisk = Shader.GetGlobalFloat(IdAzureSunDiskIntensity);
                 if (sunDisk > 0.01f && clearSun > 0.01f)
                 {
-                    float hdrBoost = Mathf.Lerp(1.0f, 3.2f * Mathf.Clamp(_cfg.SunBrightness.Value, 0.5f, 3.5f), clearSun);
-                    Shader.SetGlobalFloat(IdAzureSunDiskIntensity, sunDisk * hdrBoost);
+                    float hdrBoost = Mathf.Lerp(1.0f, 1.9f * Mathf.Clamp(_cfg.SunBrightness.Value, 0.5f, 3.5f), clearSun);
+                    Shader.SetGlobalFloat(IdAzureSunDiskIntensity, Mathf.Min(sunDisk * hdrBoost, 7.5f));
                 }
             }
 

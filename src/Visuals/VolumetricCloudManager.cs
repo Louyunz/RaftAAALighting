@@ -388,7 +388,7 @@ namespace RaftAAALighting
                         altOffset = -60f;
                         fogFactor = 0.0f;
                         thunderFlash = 0.0f;
-                        debugGodRayBoost = 1.65f;
+                        debugGodRayBoost = 1.25f;
                         break;
                     case CloudDebugPreset.RollingStorm:
                         coverage = 0.98f;
