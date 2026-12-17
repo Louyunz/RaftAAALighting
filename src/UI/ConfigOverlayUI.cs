@@ -367,8 +367,13 @@ namespace RaftAAALighting
                 changed |= DrawToggle("云层向海面与岛屿投射实时阴影 (Cloud Shadows)", _cfg.EnableCloudShadows);
                 if (_cfg.EnableCloudShadows.Value)
                 {
-                    changed |= DrawToggle("256x256 2D 快速云影贴图 (2K提帧~0.5ms)", _cfg.UseFast2DCloudShadowMap);
+                    changed |= DrawToggle("384x384 2D 快速云影贴图 (2K提帧~0.5ms)", _cfg.UseFast2DCloudShadowMap);
                     changed |= DrawFloatSlider("海面云影强度 (Shadow Strength)", _cfg.CloudShadowStrength, 0.0f, 1.0f);
+                }
+                changed |= DrawToggle("云隙阳光丁达尔效应 / 耶稣光 (Tyndall God-Rays)", _cfg.EnableCloudGodRays);
+                if (_cfg.EnableCloudGodRays.Value)
+                {
+                    changed |= DrawFloatSlider("丁达尔光柱强度 (God-Ray Intensity)", _cfg.CloudGodRayIntensity, 0.0f, 2.0f);
                 }
             }
 

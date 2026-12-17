@@ -146,6 +146,8 @@ namespace RaftAAALighting
         public ConfigEntry<float> CloudWindSpeed;
         public ConfigEntry<bool> EnableCloudShadows;
         public ConfigEntry<float> CloudShadowStrength;
+        public ConfigEntry<bool> EnableCloudGodRays;
+        public ConfigEntry<float> CloudGodRayIntensity;
         public ConfigEntry<bool> EnableContactShadows;
         public ConfigEntry<float> ContactShadowStrength;
         public ConfigEntry<bool> EnableFroxelVolumetricFog;
@@ -374,6 +376,10 @@ namespace RaftAAALighting
                 "Project real-time drifting volumetric cloud shadows onto the sunlit ocean surface and islands.");
             CloudShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "CloudShadowStrength", 0.78f,
                 new ConfigDescription("Intensity of volumetric cloud shadows on the ocean and terrain.", new AcceptableValueRange<float>(0.0f, 1.0f)));
+            EnableCloudGodRays = config.Bind("8. Volumetric Clouds & Sun", "EnableCloudGodRays", true,
+                "Enable world-space volumetric Tyndall crepuscular rays (sunbeams piercing through cloud gaps onto the ocean).");
+            CloudGodRayIntensity = config.Bind("8. Volumetric Clouds & Sun", "CloudGodRayIntensity", 0.85f,
+                new ConfigDescription("Intensity of volumetric sunlight Tyndall shafts pouring through cloud gaps onto the sea.", new AcceptableValueRange<float>(0.0f, 2.0f)));
             EnableContactShadows = config.Bind("8. Volumetric Clouds & Sun", "EnableContactShadows", true,
                 "Enable Screen-Space Contact Shadows to eliminate shadow-bias gaps on railings, grass, planks, and small props.");
             ContactShadowStrength = config.Bind("8. Volumetric Clouds & Sun", "ContactShadowStrength", 0.65f,

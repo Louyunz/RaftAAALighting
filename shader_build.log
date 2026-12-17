@@ -1,0 +1,1684 @@
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Connection attempt to the License Client on channel: "LicenseClient-77578" failed because channel doesn't exist; code: "0x80000002"
+[Licensing::Module] Successfully launched the LicensingClient (PId: 6108)
+[Licensing::IpcConnector] Successfully connected to the License Client on channel: "LicenseClient-77578"
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.12.0+3acf7bc
+  Session Id:              4f216ba7751f413eb94d9d9549b1cb9e
+  Correlation Id:          97b251c1305e8e85837e1447a0adf857
+  External correlation Id: 1809599836744536724
+  Machine Id:              kfWfcjuimcdgXMuGv0guDOSgZY0=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-77578" (connect: 0.40s, validation: 0.03s, handshake: 0.70s)
+[Licensing::IpcConnector] Successfully connected to the License Notification on channel: "LicenseClient-77578-notifications"
+[Licensing::Module] Connected to LicensingClient (PId: 6108, launch time: 0.00, total connection time: 1.14s)
+Entitlement-based licensing initiated
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Error: Code 500 while processing request (status: Unable to update licenses. Errors: No ULF license found.,Token not found in cache)
+[Licensing::Client] Error: Code 500 while updating license in client (status: Unable to update licenses. Errors: No ULF license found.,Token not found in cache)
+Built from '2021.3/staging' branch; Version is '2021.3.21f1 (1b156197d683) revision 1774945'; Using compiler version '192829333'; Build Type 'Release'
+OS: 'Windows 11  (10.0.26100) 64bit CoreCountrySpecific' Language: 'zh' Physical Memory: 31801 MB
+[Licensing::Client] Successfully resolved entitlements
+[Licensing::Module] Serial number assigned to: "ewogICJzdWJzR3JvdXAiIDogInVuaXR5IGVkaXRvciIsCiAgIm5hbWVzcGFjZSIgOiAidW5pdHlfZWRpdG9yIiwKICAidHlwZSIgOiAiRURJVE9SIiwKICAidGFnIiA6ICJVbml0eVBlcnNvbmFsXXXX"
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1, IsPro: 0
+[Package Manager] Server::Start -- Port 22787 was selected
+
+COMMAND LINE ARGUMENTS:
+D:\Program Files\Unity 2021.3.21f1\Editor\Unity.exe
+-batchmode
+-quit
+-projectPath
+C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder
+-executeMethod
+BuildAssetBundle.BuildAndVerify
+-logFile
+C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\shader_build.log
+Successfully changed project path to: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder
+C:/Users/77578/.gemini/antigravity/scratch/RaftAAALighting/ShaderBuilder
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gfx=262144"
+Player connection [22144] Host "[IP] 192.168.1.7 [Port] 55496 [Flags] 2 [Guid] 3360494117 [EditorId] 3360494117 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-5E7J70D) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" joined multi-casting on [225.0.0.222:54997]...
+
+Player connection [22144] Host "[IP] 192.168.1.7 [Port] 55496 [Flags] 2 [Guid] 3360494117 [EditorId] 3360494117 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-5E7J70D) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" joined alternative multi-casting on [225.0.0.222:34997]...
+
+[Licensing::Client] Successfully resolved entitlements
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] 
+Registered 43 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.collab-proxy@2.0.1 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.collab-proxy@2.0.1)
+    com.unity.ide.rider@3.0.18 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.ide.rider@3.0.18)
+    com.unity.ide.visualstudio@2.0.17 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.ide.visualstudio@2.0.17)
+    com.unity.ide.vscode@1.2.5 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.ide.vscode@1.2.5)
+    com.unity.test-framework@1.1.31 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.test-framework@1.1.31)
+    com.unity.textmeshpro@3.0.6 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.textmeshpro@3.0.6)
+    com.unity.timeline@1.6.4 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.timeline@1.6.4)
+    com.unity.visualscripting@1.8.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.visualscripting@1.8.0)
+    com.unity.ext.nunit@1.0.6 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.ext.nunit@1.0.6)
+  Built-in packages:
+    com.unity.ugui@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.ugui@1.0.0)
+    com.unity.modules.ai@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.ai@1.0.0)
+    com.unity.modules.androidjni@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.androidjni@1.0.0)
+    com.unity.modules.animation@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.animation@1.0.0)
+    com.unity.modules.assetbundle@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.assetbundle@1.0.0)
+    com.unity.modules.audio@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.audio@1.0.0)
+    com.unity.modules.cloth@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.cloth@1.0.0)
+    com.unity.modules.director@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.director@1.0.0)
+    com.unity.modules.imageconversion@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.imageconversion@1.0.0)
+    com.unity.modules.imgui@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.imgui@1.0.0)
+    com.unity.modules.jsonserialize@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.jsonserialize@1.0.0)
+    com.unity.modules.particlesystem@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.particlesystem@1.0.0)
+    com.unity.modules.physics@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.physics@1.0.0)
+    com.unity.modules.physics2d@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.physics2d@1.0.0)
+    com.unity.modules.screencapture@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.screencapture@1.0.0)
+    com.unity.modules.terrain@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.terrain@1.0.0)
+    com.unity.modules.terrainphysics@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.terrainphysics@1.0.0)
+    com.unity.modules.tilemap@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.tilemap@1.0.0)
+    com.unity.modules.ui@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.ui@1.0.0)
+    com.unity.modules.uielements@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.uielements@1.0.0)
+    com.unity.modules.umbra@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.umbra@1.0.0)
+    com.unity.modules.unityanalytics@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unityanalytics@1.0.0)
+    com.unity.modules.unitywebrequest@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unitywebrequest@1.0.0)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle@1.0.0)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unitywebrequestaudio@1.0.0)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unitywebrequesttexture@1.0.0)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.unitywebrequestwww@1.0.0)
+    com.unity.modules.vehicles@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.vehicles@1.0.0)
+    com.unity.modules.video@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.video@1.0.0)
+    com.unity.modules.vr@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.vr@1.0.0)
+    com.unity.modules.wind@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.wind@1.0.0)
+    com.unity.modules.xr@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.xr@1.0.0)
+    com.unity.modules.subsystems@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.subsystems@1.0.0)
+    com.unity.modules.uielementsnative@1.0.0 (location: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\ShaderBuilder\Library\PackageCache\com.unity.modules.uielementsnative@1.0.0)
+
+[Subsystems] No new subsystems found in resolved package list.
+Package Manager log level set to [2]
+[Package Manager] Done registering packages in 0.08s seconds
+Refreshing native plugins compatible for Editor in 3.81 ms, found 3 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 2021.3.21f1 (1b156197d683)
+[Subsystems] Discovering subsystems at path D:/Program Files/Unity 2021.3.21f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/77578/.gemini/antigravity/scratch/RaftAAALighting/ShaderBuilder/Assets
+GfxDevice: creating device client; threaded=0; jobified=0
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: NVIDIA GeForce RTX 5070 Ti (ID=0x2c05)
+    Vendor:   NVIDIA
+    VRAM:     15995 MB
+    Driver:   32.0.16.1088
+[Licensing::Client] Successfully resolved entitlements
+Initialize mono
+Mono path[0] = 'D:/Program Files/Unity 2021.3.21f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Program Files/Unity 2021.3.21f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Program Files/Unity 2021.3.21f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56128
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Program Files/Unity 2021.3.21f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.005015 seconds.
+Native extension for WindowsStandalone target not found
+Refreshing native plugins compatible for Editor in 1.27 ms, found 3 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Mono: successfully reloaded assembly
+- Completed reload, in  0.281 seconds
+Domain Reload Profiling:
+	ReloadAssembly (281ms)
+		BeginReloadAssembly (55ms)
+			ExecutionOrderSort (0ms)
+			DisableScriptedObjects (0ms)
+			BackupInstance (0ms)
+			ReleaseScriptingObjects (0ms)
+			CreateAndSetChildDomain (0ms)
+		EndReloadAssembly (169ms)
+			LoadAssemblies (52ms)
+			RebuildTransferFunctionScriptingTraits (0ms)
+			SetupTypeCache (48ms)
+			ReleaseScriptCaches (0ms)
+			RebuildScriptCaches (12ms)
+			SetupLoadedEditorAssemblies (82ms)
+				LogAssemblyErrors (0ms)
+				InitializePlatformSupportModulesInManaged (5ms)
+				SetLoadedEditorAssemblies (0ms)
+				RefreshPlugins (1ms)
+				BeforeProcessingInitializeOnLoad (1ms)
+				ProcessInitializeOnLoadAttributes (53ms)
+				ProcessInitializeOnLoadMethodAttributes (22ms)
+				AfterProcessingInitializeOnLoad (0ms)
+				EditorAssembliesLoaded (0ms)
+			ExecutionOrderSort2 (0ms)
+			AwakeInstancesAfterBackupRestoration (0ms)
+Platform modules already initialized, skipping
+[Licensing::Client] Successfully resolved entitlements
+Application.AssetDatabase Initial Refresh Start
+Registering precompiled user dll's ...
+Registered in 0.007605 seconds.
+Starting: D:\Program Files\Unity 2021.3.21f1\Editor\Data\bee_backend.exe --profile="Library/Bee/backend_profiler0.traceevents" --stdin-canary --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure ScriptAssemblies
+WorkingDir: C:/Users/77578/.gemini/antigravity/scratch/RaftAAALighting/ShaderBuilder
+ExitCode: 0 Duration: 0s60ms
+*** Tundra build success (0.04 seconds), 0 items updated, 266 evaluated
+AssetDatabase: script compilation time: 0.221784s
+Begin MonoManager ReloadAssembly
+Native extension for WindowsStandalone target not found
+Refreshing native plugins compatible for Editor in 0.36 ms, found 3 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Mono: successfully reloaded assembly
+- Completed reload, in  0.491 seconds
+Domain Reload Profiling:
+	ReloadAssembly (492ms)
+		BeginReloadAssembly (75ms)
+			ExecutionOrderSort (0ms)
+			DisableScriptedObjects (2ms)
+			BackupInstance (0ms)
+			ReleaseScriptingObjects (0ms)
+			CreateAndSetChildDomain (13ms)
+		EndReloadAssembly (359ms)
+			LoadAssemblies (52ms)
+			RebuildTransferFunctionScriptingTraits (0ms)
+			SetupTypeCache (105ms)
+			ReleaseScriptCaches (0ms)
+			RebuildScriptCaches (21ms)
+			SetupLoadedEditorAssemblies (171ms)
+				LogAssemblyErrors (0ms)
+				InitializePlatformSupportModulesInManaged (3ms)
+				SetLoadedEditorAssemblies (0ms)
+				RefreshPlugins (0ms)
+				BeforeProcessingInitializeOnLoad (41ms)
+				ProcessInitializeOnLoadAttributes (110ms)
+				ProcessInitializeOnLoadMethodAttributes (8ms)
+				AfterProcessingInitializeOnLoad (8ms)
+				EditorAssembliesLoaded (0ms)
+			ExecutionOrderSort2 (0ms)
+			AwakeInstancesAfterBackupRestoration (4ms)
+Platform modules already initialized, skipping
+Registering precompiled user dll's ...
+Registered in 0.006663 seconds.
+Asset Pipeline Refresh: Total: 1.468 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=301 ms
+		Asset DB Callback time: managed=12 ms, native=0 ms
+		Scripting: domain reloads=1, domain reload time=543 ms, compile time=223 ms, other=386 ms
+		Project Asset Count: scripts=3476, non-scripts=557
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 1
+	InvokeBeforeRefreshCallbacks: 0.444ms
+	ApplyChangesToAssetFolders: 0.037ms
+	Scan: 195.640ms
+	OnSourceAssetsModified: 0.000ms
+	InitializeImportedAssetsSnapshot: 2.939ms
+	GetAllGuidsForCategorization: 0.170ms
+	CategorizeAssets: 66.669ms
+	ImportOutOfDateAssets: 1166.608ms (943.143ms without children)
+		CompileScripts: 222.917ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.271ms
+		InitializingProgressBar: 0.001ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.167ms
+		OnDemandSchedulerStart: 0.110ms
+	ReloadSourceAssets: 0.205ms
+	UnloadImportedAssets: 10.182ms
+	PostProcessAllAssets: 12.004ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.000ms
+	UnloadStreamsBegin: 0.219ms
+	LoadedImportedAssetsSnapshotReleaseGCHandles: 0.474ms
+	GetLoadedSourceAssetsSnapshot: 0.215ms
+	PersistCurrentRevisions: 0.083ms
+	UnloadStreamsEnd: 0.005ms
+	GenerateScriptTypeHashes: 0.299ms
+	Untracked: 23.839ms
+Application.AssetDatabase Initial Refresh End
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.03 seconds
+Scanning for USB devices : 34.521ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-ShaderBuilder
+ProgressiveSceneManager::Cancel()
+Unloading 107 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 137 unused Assets / (0.8 MB). Loaded Objects now: 3430.
+Memory consumption went from 81.2 MB to 80.4 MB.
+Total: 1.825600 ms (FindLiveObjects: 0.082700 ms CreateObjectMapping: 0.031300 ms MarkObjects: 1.528500 ms  DeleteObjects: 0.182500 ms)
+
+[RaftAAA Builder] Starting DX11 6-face cubemap orientation self-test...
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:24)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 24)
+
+[RaftAAA FaceTest] faceRT(+X centerSphere) center=0.240, corner=1.000
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:176)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 176)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#0 ((3.00, 0.90, -0.60)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#1 ((-3.00, 0.90, 0.60)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#2 ((0.60, 3.00, -0.90)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#3 ((0.60, -3.00, 0.90)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#4 ((0.60, 0.90, 3.00)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=A(up=+Y) Target#5 ((-0.60, 0.90, -3.00)) -> sampled=0.289 (HIT)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Convention A(up=+Y): 6/6 HIT
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:207)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 207)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#0 ((3.00, 0.90, -0.60)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#1 ((-3.00, 0.90, 0.60)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#2 ((0.60, 3.00, -0.90)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#3 ((0.60, -3.00, 0.90)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#4 ((0.60, 0.90, 3.00)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Conv=B(up=-Y) Target#5 ((-0.60, 0.90, -3.00)) -> sampled=1.000 (MISS)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:204)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 204)
+
+[RaftAAA FaceTest] Convention B(up=-Y): 0/6 HIT
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:207)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 207)
+
+Releasing render texture that is set to be RenderTexture.active!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+BuildAssetBundle:VerifyCubemapFaceOrientations () (at Assets/Editor/BuildAssetBundle.cs:211)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:25)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+[Assets/Editor/BuildAssetBundle.cs line 211]
+
+[RaftAAA Builder] Starting DX11 DeferredShading HDR end-to-end lighting + shadow + wave test...
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:26)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 26)
+
+[RaftAAA DeferredTest] OUTSIDE_SPHERE (tilted 14deg/11deg): LIT_SIDE=(1.976,1.646,1.316) SHADOW_SIDE=(0.000,0.000,0.000) -> PASS!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyDeferredLightingEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:359)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:27)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 359)
+
+[RaftAAA DeferredTest] INSIDE_SPHERE (tilted 14deg/11deg): LIT_SIDE=(1.852,1.543,1.234) SHADOW_SIDE=(0.000,0.000,0.000) -> PASS!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyDeferredLightingEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:359)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:27)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 359)
+
+[RaftAAA Builder] Starting DX11 VolumetricClouds DeferredShading HDR self-test...
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:28)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 28)
+
+[RaftAAA CloudTest] SKY_CLOUD=(0.670,0.710,0.763) OCCLUDED_CUBE=(0.000,0.000,0.000) -> PASS!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyVolumetricCloudsEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:463)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:29)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 463)
+
+[RaftAAA CloudShadowTest] OCEAN_SHADOW=(0.078,0.283,0.487) (orig=0.20,0.60,0.80) -> PASS!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyVolumetricCloudsEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:490)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:29)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 490)
+
+[RaftAAA Builder] Starting DX11 ModernPostProcess (XeGTAO Compute + Dual-Kawase Bloom + AgX) self-test...
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:30)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 30)
+
+CommandBuffer: built-in render texture type 3 not found while executing Unnamed command buffer (SetComputeTextureParam)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+BuildAssetBundle:VerifyModernPostProcessEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:621)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:31)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+[Assets/Editor/BuildAssetBundle.cs line 621]
+
+[RaftAAA Builder] ModernPostProcess DX11 test: center=RGBA(0.702, 0.694, 0.684, 1.000), sky=RGBA(0.674, 0.667, 0.655, 1.000), XeGTAO range=[0.459..0.986] -> PASS
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyModernPostProcessEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:654)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:31)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 654)
+
+Releasing render texture that is set as Camera.targetTexture!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.Object:DestroyImmediate (UnityEngine.Object)
+BuildAssetBundle:VerifyModernPostProcessEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:667)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:31)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+[Assets/Editor/BuildAssetBundle.cs line 667]
+
+[RaftAAA Builder] Starting DX11 AtmosphereAndShadows (ContactShadows + 3D Froxel Volumetric Fog) self-test...
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:32)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 32)
+
+[RaftAAA Builder] AtmosphereAndShadows DX11 test: center=RGBA(0.052, 0.046, 0.046, 1.856), sky=RGBA(0.241, 0.325, 0.501, 1.659) -> PASS
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:VerifyAtmosphereAndVolumetricsEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:798)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:33)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 798)
+
+Releasing render texture that is set as Camera.targetTexture!
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.Object:DestroyImmediate (UnityEngine.Object)
+BuildAssetBundle:VerifyAtmosphereAndVolumetricsEndToEnd () (at Assets/Editor/BuildAssetBundle.cs:810)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:33)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+[Assets/Editor/BuildAssetBundle.cs line 810]
+
+[Licensing::Client] Successfully resolved entitlements
+Registering precompiled user dll's ...
+Registered in 0.007132 seconds.
+Asset Pipeline Refresh: Total: 0.048 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+BuildPlayerGenerator: Succeeded
+Asset Pipeline Refresh: Total: 0.002 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[ScriptCompilation] Requested script compilation because: Recompiling scripts for player build.
+BuildPlayer: start building target 19
+Starting: D:\Program Files\Unity 2021.3.21f1\Editor\Data\bee_backend.exe --profile="Library/Bee/backend_profiler0.traceevents" --stdin-canary --dagfile="Library/Bee/1900b0aP.dag" --continue-on-failure ScriptAssemblies
+WorkingDir: C:/Users/77578/.gemini/antigravity/scratch/RaftAAALighting/ShaderBuilder
+ExitCode: 0 Duration: 0s55ms
+[107/121    0s] CopyFiles Library/PlayerScriptAssemblies/UnityEngine.UI.pdb
+[108/121    0s] CopyFiles Library/PlayerScriptAssemblies/UnityEngine.TestRunner.dll
+[109/121    0s] CopyFiles Library/PlayerScriptAssemblies/UnityEngine.TestRunner.pdb
+[110/121    0s] CopyFiles Library/PlayerScriptAssemblies/UnityEngine.UI.dll
+[111/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.TextMeshPro.pdb
+[112/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.Timeline.pdb
+[113/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.Core.pdb
+[114/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.Flow.pdb
+[115/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.State.pdb
+[116/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.TextMeshPro.dll
+[117/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.State.dll
+[118/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.Flow.dll
+[119/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.Timeline.dll
+[120/121    0s] CopyFiles Library/PlayerScriptAssemblies/Unity.VisualScripting.Core.dll
+*** Tundra build success (0.03 seconds), 14 items updated, 121 evaluated
+BuildPlayerGenerator: Succeeded
+Compiling shader "RaftAAA/LocalDepthCubeCaster" pass "" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.01 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/LocalDepthCubeCaster" pass "" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/LocalDepthCubeCaster" pass "" (vp)
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/LocalDepthCubeCaster" pass "" (fp)
+    Full variant space:         2
+    After settings filtering:   2
+    After built-in stripping:   2
+    After scriptable stripping: 2
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 2 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/LocalDepthCubeCaster in 0.00s
+    d3d11 (total internal programs: 6, unique: 6)
+Compiling compute shader "FroxelVolumetricFog"
+    starting stripping...
+    finished in 0.00 seconds. 2 of 2 variants left
+    2 variants, starting compilation...
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 1 variants
+Compiling shader "RaftAAA/ModernPostProcess" pass "XeGTAO_Apply" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "XeGTAO_Apply" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Prefilter" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Prefilter" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Downsample" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Downsample" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Upsample" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "Bloom_Upsample" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "UberPost_AgX" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ModernPostProcess" pass "UberPost_AgX" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/ModernPostProcess in 0.00s
+    d3d11 (total internal programs: 10, unique: 6)
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudRaymarch" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudRaymarch" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudComposite" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudComposite" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudShadows" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudShadows" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudReproject" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudReproject" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudShadowMapBake" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudShadowMapBake" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudGodRays" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudGodRays" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudGodRaysComposite" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/VolumetricClouds" pass "VolumetricCloudGodRaysComposite" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/VolumetricClouds in 0.00s
+    d3d11 (total internal programs: 14, unique: 8)
+Compiling shader "RaftAAA/ReflectiveDeckPuddles" pass "ReflectiveDeckPuddles" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/ReflectiveDeckPuddles" pass "ReflectiveDeckPuddles" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/ReflectiveDeckPuddles in 0.00s
+    d3d11 (total internal programs: 2, unique: 2)
+Shader warning in 'RaftAAA/ReflectiveDeckPuddles': gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value at line 171 (on d3d11)
+
+Compiling Subshader: 0, Pass: ReflectiveDeckPuddles, Fragment program with <no keywords>
+Platform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS
+Disabled keywords: SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_ENABLE_NATIVE_SHADOW_LOOKUPS UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING
+Shader warning in 'RaftAAA/ReflectiveDeckPuddles': gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value at line 196 (on d3d11)
+
+Compiling Subshader: 0, Pass: ReflectiveDeckPuddles, Fragment program with <no keywords>
+Platform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS
+Disabled keywords: SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_ENABLE_NATIVE_SHADOW_LOOKUPS UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING
+Shader warning in 'RaftAAA/ReflectiveDeckPuddles': gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value at line 210 (on d3d11)
+
+Compiling Subshader: 0, Pass: ReflectiveDeckPuddles, Fragment program with <no keywords>
+Platform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS
+Disabled keywords: SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_ENABLE_NATIVE_SHADOW_LOOKUPS UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "HDR_CACHED_POINT" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "HDR_CACHED_POINT" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "LDR_CACHED_POINT" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "LDR_CACHED_POINT" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "TEST_SAMPLE_CUBE" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/CachedPointLightDeferred" pass "TEST_SAMPLE_CUBE" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/CachedPointLightDeferred in 0.00s
+    d3d11 (total internal programs: 6, unique: 5)
+Shader warning in 'RaftAAA/CachedPointLightDeferred': use of potentially uninitialized variable (SampleCachedShadow) at line 82 (on d3d11)
+
+Compiling Subshader: 0, Pass: HDR_CACHED_POINT, Fragment program with <no keywords>
+Platform defines: SHADER_API_DESKTOP UNITY_COLORSPACE_GAMMA UNITY_ENABLE_DETAIL_NORMALMAP UNITY_ENABLE_REFLECTION_BUFFERS UNITY_LIGHTMAP_FULL_HDR UNITY_LIGHT_PROBE_PROXY_VOLUME UNITY_PBS_USE_BRDF1 UNITY_SPECCUBE_BLENDING UNITY_SPECCUBE_BOX_PROJECTION UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS
+Disabled keywords: SHADER_API_GLES30 UNITY_ASTC_NORMALMAP_ENCODING UNITY_ENABLE_NATIVE_SHADOW_LOOKUPS UNITY_FRAMEBUFFER_FETCH_AVAILABLE UNITY_HALF_PRECISION_FRAGMENT_SHADER_REGISTERS UNITY_HARDWARE_TIER1 UNITY_HARDWARE_TIER2 UNITY_HARDWARE_TIER3 UNITY_LIGHTMAP_DLDR_ENCODING UNITY_LIGHTMAP_RGBM_ENCODING UNITY_METAL_SHADOWS_USE_POINT_FILTERING UNITY_NO_DXT5nm UNITY_NO_FULL_STANDARD_SHADER UNITY_NO_SCREENSPACE_SHADOWS UNITY_PBS_USE_BRDF2 UNITY_PBS_USE_BRDF3 UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION UNITY_UNIFIED_SHADER_PRECISION_MODEL UNITY_VIRTUAL_TEXTURING
+Compiling compute shader "XeGTAO"
+    starting stripping...
+    finished in 0.00 seconds. 2 of 2 variants left
+    2 variants, starting compilation...
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 1 variants
+Compiling shader "RaftAAA/AtmosphereAndShadows" pass "ContactShadows" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/AtmosphereAndShadows" pass "ContactShadows" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/AtmosphereAndShadows" pass "FroxelFogApply" (vp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Compiling shader "RaftAAA/AtmosphereAndShadows" pass "FroxelFogApply" (fp)
+    Full variant space:         1
+    After settings filtering:   1
+    After built-in stripping:   1
+    After scriptable stripping: 1
+    Processed in 0.00 seconds
+    starting compilation...
+    finished in 0.00 seconds. Local cache hits 1 (0.00s CPU time), remote cache hits 0 (0.00s CPU time), compiled 0 variants (0.00s CPU time), skipped 0 variants
+    Prepared data for serialisation in 0.00s
+Serialized binary data for shader RaftAAA/AtmosphereAndShadows in 0.00s
+    d3d11 (total internal programs: 4, unique: 3)
+
+***Player size statistics***
+Total compressed size 69.1 KB. Total uncompressed size 211.3 KB.
+Unloading 18 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 35 unused Assets / (0.7 MB). Loaded Objects now: 3466.
+Memory consumption went from 83.0 MB to 82.2 MB.
+Total: 2.195200 ms (FindLiveObjects: 0.169400 ms CreateObjectMapping: 0.033400 ms MarkObjects: 1.804000 ms  DeleteObjects: 0.188000 ms)
+
+
+***Player size statistics***
+Total compressed size 1.5 KB. Total uncompressed size 4.2 KB.
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 0 unused Assets / (0 B). Loaded Objects now: 3468.
+Memory consumption went from 77.5 MB to 77.5 MB.
+Total: 1.559800 ms (FindLiveObjects: 0.095400 ms CreateObjectMapping: 0.031700 ms MarkObjects: 1.429200 ms  DeleteObjects: 0.002900 ms)
+
+
+-------------------------------------------------------------------------------
+Bundle Name: raftaaa_cachedshadows.bundle
+Compressed Size:69.1 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               0.0 kb	 0.0% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                101.0 kb	 47.8% 
+Other Assets           28.5 kb	 13.5% 
+Levels                 0.0 kb	 0.0% 
+Scripts                0.0 kb	 0.0% 
+Included DLLs          0.0 kb	 0.0% 
+File headers           81.9 kb	 38.7% 
+Total User Assets      211.3 kb	 100.0% 
+Complete build size    211.3 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 46.8 kb	 22.2% Assets/Shaders/VolumetricClouds.shader
+ 20.6 kb	 9.8% Assets/Shaders/XeGTAO.compute
+ 17.3 kb	 8.2% Assets/Shaders/ModernPostProcess.shader
+ 11.9 kb	 5.6% Assets/Shaders/CachedPointLightDeferred.shader
+ 9.1 kb	 4.3% Assets/Shaders/AtmosphereAndShadows.shader
+ 8.7 kb	 4.1% Assets/Shaders/ReflectiveDeckPuddles.shader
+ 7.2 kb	 3.4% Assets/Shaders/LocalDepthCubeCaster.shader
+ 7.2 kb	 3.4% Assets/Shaders/FroxelVolumetricFog.compute
+ 0.7 kb	 0.3% AssetBundle Object
+-------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+Bundle Name: BuiltBundles
+Compressed Size:1.5 kb
+Uncompressed usage by category (Percentages based on user generated assets only):
+Textures               0.0 kb	 0.0% 
+Meshes                 0.0 kb	 0.0% 
+Animations             0.0 kb	 0.0% 
+Sounds                 0.0 kb	 0.0% 
+Shaders                0.0 kb	 0.0% 
+Other Assets           0.2 kb	 4.7% 
+Levels                 0.0 kb	 0.0% 
+Scripts                0.0 kb	 0.0% 
+Included DLLs          0.0 kb	 0.0% 
+File headers           4.0 kb	 95.3% 
+Total User Assets      4.2 kb	 100.0% 
+Complete build size    4.2 kb
+Used Assets and files from the Resources folder, sorted by uncompressed size:
+ 0.1 kb	 2.4% AssetBundle Object
+ 0.1 kb	 2.2% Built-in AssetBundleManifest: AssetBundleManifest
+-------------------------------------------------------------------------------
+[RaftAAA Builder] SUCCESS! Built & copied bundle to: C:\Users\77578\.gemini\antigravity\scratch\RaftAAALighting\raftaaa_cachedshadows.bundle (70762 bytes)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+BuildAssetBundle:BuildInternal (bool) (at Assets/Editor/BuildAssetBundle.cs:70)
+BuildAssetBundle:BuildAndVerify () (at Assets/Editor/BuildAssetBundle.cs:17)
+
+(Filename: Assets/Editor/BuildAssetBundle.cs Line: 70)
+
+[Licensing::IpcConnector] License Notification channel disconnected successfully.
+[Licensing::IpcConnector] License Client channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+[Performance] WinEditorMain                                                                                              :        1 samples, Peak.  1.19 s (1.0x), Avg.  1.19 s, Total. 1.190 s (21.7%)
+[Performance] WinEditorMain.ConfigureCrashHandler                                                                        :        1 samples, Peak.  14.2 us (1.0x), Avg.  14.2 us, Total. 14.20 us (0.0%)
+[Performance] WinEditorMain.CurlRequestInitialize                                                                        :        1 samples, Peak.   367 us (1.0x), Avg.   367 us, Total. 366.9 us (0.0%)
+[Performance] WinEditorMain.SetupLogFile                                                                                 :        1 samples, Peak.   471 us (1.0x), Avg.   471 us, Total. 471.3 us (0.0%)
+[Performance] WinEditorMain.RunNativeTestsIfRequiredAndExit                                                              :        1 samples, Peak.   200 ns (1.0x), Avg.   200 ns, Total. 200.0 ns (0.0%)
+[Performance] WinEditorMain.Licensing                                                                                    :        1 samples, Peak.  1.17 s (1.0x), Avg.  1.17 s, Total. 1.173 s (21.4%)
+[Performance] WinEditorMain.InitializeCrashHandler                                                                       :        1 samples, Peak.  14.3 ms (1.0x), Avg.  14.3 ms, Total. 14.29 ms (0.3%)
+[Performance] WinEditorMain.CreateApplication                                                                            :        1 samples, Peak.  86.6 us (1.0x), Avg.  86.6 us, Total. 86.60 us (0.0%)
+[Performance] Application.InitializeProject                                                                              :        1 samples, Peak.  2.92 s (1.0x), Avg.  2.92 s, Total. 2.918 s (53.1%)
+[Performance] Application.PackageManager.StartServer                                                                     :        1 samples, Peak.  12.8 ms (1.0x), Avg.  12.8 ms, Total. 12.81 ms (0.2%)
+[Performance] Application.AcquireProjectLock                                                                             :        1 samples, Peak.  3.66 ms (1.0x), Avg.  3.66 ms, Total. 3.659 ms (0.1%)
+[Performance] Application.InitializeEngineNoGraphics                                                                     :        1 samples, Peak.  36.3 ms (1.0x), Avg.  36.3 ms, Total. 36.28 ms (0.7%)
+[Performance] Application.PackageManager.Initialize                                                                      :        1 samples, Peak.   477 ms (1.0x), Avg.   477 ms, Total. 476.6 ms (8.7%)
+[Performance] CurlRequestCheck                                                                                           :        9 samples, Peak.  41.2 us (4.1x), Avg.  10.1 us, Total. 91.30 us (0.0%)
+[Performance] Application.EngineGraphics.Initialize                                                                      :        1 samples, Peak.   189 ms (1.0x), Avg.   189 ms, Total. 189.0 ms (3.4%)
+[Performance] Application.GI.Initialize                                                                                  :        1 samples, Peak.  1.83 ms (1.0x), Avg.  1.83 ms, Total. 1.827 ms (0.0%)
+[Performance] Application.LoadAllDefaultResourcesFromEditor                                                              :        1 samples, Peak.  1.16 ms (1.0x), Avg.  1.16 ms, Total. 1.159 ms (0.0%)
+[Performance] Application.LoadMonoAssemblies                                                                             :        1 samples, Peak.   290 ms (1.0x), Avg.   290 ms, Total. 289.9 ms (5.3%)
+[Performance] RestoreManagedReferences                                                                                   :        2 samples, Peak.  23.7 ms (2.0x), Avg.  11.8 ms, Total. 23.66 ms (0.4%)
+[Performance] InitializeOnLoad LayerSettingsWindow                                                                       :        2 samples, Peak.  93.6 us (1.0x), Avg.  91.2 us, Total. 182.4 us (0.0%)
+[Performance] InitializeOnLoad ParameterControllerEditor                                                                 :        2 samples, Peak.  5.60 us (1.0x), Avg.  5.55 us, Total. 11.10 us (0.0%)
+[Performance] InitializeOnLoad ServicesRepository                                                                        :        2 samples, Peak.   474 us (1.1x), Avg.   428 us, Total. 855.4 us (0.0%)
+[Performance] InitializeOnLoad AdsService                                                                                :        2 samples, Peak.   816 us (1.5x), Avg.   554 us, Total. 1.108 ms (0.0%)
+[Performance] InitializeOnLoad AnalyticsService                                                                          :        2 samples, Peak.  78.6 us (1.0x), Avg.  77.0 us, Total. 154.0 us (0.0%)
+[Performance] InitializeOnLoad BuildService                                                                              :        2 samples, Peak.  59.5 us (1.1x), Avg.  54.8 us, Total. 109.6 us (0.0%)
+[Performance] InitializeOnLoad CloudBuildPoller                                                                          :        2 samples, Peak.  51.2 us (1.1x), Avg.  46.5 us, Total. 93.00 us (0.0%)
+[Performance] InitializeOnLoad CollabService                                                                             :        2 samples, Peak.  53.5 us (1.0x), Avg.  51.2 us, Total. 102.4 us (0.0%)
+[Performance] InitializeOnLoad CrashService                                                                              :        2 samples, Peak.   201 us (1.6x), Avg.   125 us, Total. 249.7 us (0.0%)
+[Performance] InitializeOnLoad PurchasingService                                                                         :        2 samples, Peak.  3.12 ms (1.4x), Avg.  2.17 ms, Total. 4.339 ms (0.1%)
+[Performance] InitializeOnLoad UDPService                                                                                :        2 samples, Peak.  73.0 us (1.1x), Avg.  68.4 us, Total. 136.7 us (0.0%)
+[Performance] InitializeOnLoad UIDocumentHierarchyWatcher                                                                :        2 samples, Peak.   352 us (1.5x), Avg.   228 us, Total. 455.9 us (0.0%)
+[Performance] InitializeOnLoad RetainedMode                                                                              :        2 samples, Peak.   936 us (1.0x), Avg.   893 us, Total. 1.785 ms (0.0%)
+[Performance] InitializeOnLoad EditorMonitor                                                                             :        2 samples, Peak.  74.1 us (1.1x), Avg.  69.5 us, Total. 139.0 us (0.0%)
+[Performance] InitializeOnLoad EditorShaderLoader                                                                        :        2 samples, Peak.   398 us (1.1x), Avg.   379 us, Total. 757.3 us (0.0%)
+[Performance] InitializeOnLoad UXMLEditorFactories                                                                       :        2 samples, Peak.  24.8 ms (1.0x), Avg.  23.6 ms, Total. 47.19 ms (0.9%)
+[Performance] InitializeOnLoad SearchMonitor                                                                             :        2 samples, Peak.  12.2 ms (1.4x), Avg.  8.43 ms, Total. 16.86 ms (0.3%)
+[Performance] InitializeOnLoad PlayModeDownload                                                                          :        2 samples, Peak.   923 us (1.8x), Avg.   526 us, Total. 1.051 ms (0.0%)
+[Performance] InitializeOnLoad SearchWindow                                                                              :        2 samples, Peak.  64.9 us (1.0x), Avg.  62.1 us, Total. 124.3 us (0.0%)
+[Performance] InitializeOnLoad EditMode                                                                                  :        2 samples, Peak.   193 us (1.1x), Avg.   182 us, Total. 363.5 us (0.0%)
+[Performance] InitializeOnLoad AssetStoreContext                                                                         :        2 samples, Peak.  2.64 ms (1.8x), Avg.  1.50 ms, Total. 2.998 ms (0.1%)
+[Performance] InitializeOnLoad DrivenRectTransformUndo                                                                   :        2 samples, Peak.   137 us (1.1x), Avg.   121 us, Total. 241.4 us (0.0%)
+[Performance] InitializeOnLoad CacheServerWindow                                                                         :        2 samples, Peak.  5.10 us (1.1x), Avg.  4.80 us, Total. 9.600 us (0.0%)
+[Performance] InitializeOnLoad ManagedDebuggerWindow                                                                     :        2 samples, Peak.   259 us (1.0x), Avg.   257 us, Total. 513.9 us (0.0%)
+[Performance] InitializeOnLoad WindowLayout                                                                              :        2 samples, Peak.  1.86 ms (1.8x), Avg.  1.03 ms, Total. 2.052 ms (0.0%)
+[Performance] InitializeOnLoad PrefabInstanceChangedListener                                                             :        2 samples, Peak.  69.9 us (1.4x), Avg.  51.6 us, Total. 103.2 us (0.0%)
+[Performance] InitializeOnLoad SettingsService                                                                           :        2 samples, Peak.  3.80 us (1.2x), Avg.  3.25 us, Total. 6.500 us (0.0%)
+[Performance] InitializeOnLoad NativeFormatImporterUtility                                                               :        2 samples, Peak.  1.33 ms (1.1x), Avg.  1.20 ms, Total. 2.392 ms (0.0%)
+[Performance] InitializeOnLoad UISystemProfilerRenderService                                                             :        2 samples, Peak.  5.50 us (1.1x), Avg.  5.05 us, Total. 10.10 us (0.0%)
+[Performance] InitializeOnLoad ShortcutIntegration                                                                       :        2 samples, Peak.  35.0 us (1.0x), Avg.  34.3 us, Total. 68.70 us (0.0%)
+[Performance] InitializeOnLoad UnityConnect                                                                              :        2 samples, Peak.  22.9 us (1.0x), Avg.  22.3 us, Total. 44.60 us (0.0%)
+[Performance] InitializeOnLoad ObjectSelectorSearch                                                                      :        2 samples, Peak.   160 us (1.8x), Avg.  87.6 us, Total. 175.2 us (0.0%)
+[Performance] InitializeOnLoad ProjectSearch                                                                             :        2 samples, Peak.  17.7 us (1.3x), Avg.  14.0 us, Total. 28.00 us (0.0%)
+[Performance] InitializeOnLoad SceneSearch                                                                               :        2 samples, Peak.  12.5 us (1.1x), Avg.  11.8 us, Total. 23.60 us (0.0%)
+[Performance] InitializeOnLoad SearchService                                                                             :        2 samples, Peak.  54.4 us (1.1x), Avg.  50.6 us, Total. 101.1 us (0.0%)
+[Performance] InitializeOnLoad AddComponentWindow                                                                        :        2 samples, Peak.  40.4 us (1.0x), Avg.  39.9 us, Total. 79.70 us (0.0%)
+[Performance] InitializeOnLoad Collab                                                                                    :        2 samples, Peak.  2.73 ms (1.1x), Avg.  2.55 ms, Total. 5.095 ms (0.1%)
+[Performance] InitializeOnLoad CloudBuild                                                                                :        2 samples, Peak.  2.10 us (1.1x), Avg.  2.00 us, Total. 4.000 us (0.0%)
+[Performance] InitializeOnLoad MixerEffectDefinitionReloader                                                             :        2 samples, Peak.  1.13 ms (1.1x), Avg.   991 us, Total. 1.983 ms (0.0%)
+[Performance] InitializeOnLoad MenuItems                                                                                 :        2 samples, Peak.  49.2 us (1.1x), Avg.  44.4 us, Total. 88.90 us (0.0%)
+[Performance] InitializeOnLoad ManagedDebugger                                                                           :        2 samples, Peak.   200 ns (1.0x), Avg.   200 ns, Total. 400.0 ns (0.0%)
+[Performance] InitializeOnLoad EditorDragAndDrop.RegisterEditorClient                                                    :        2 samples, Peak.   493 us (1.7x), Avg.   299 us, Total. 597.6 us (0.0%)
+[Performance] InitializeOnLoad EditorDelegateRegistration.Initialize                                                     :        2 samples, Peak.   177 us (1.0x), Avg.   169 us, Total. 337.3 us (0.0%)
+[Performance] InitializeOnLoad LiveReloadTrackerCreator.Initialize                                                       :        2 samples, Peak.  79.8 us (1.1x), Avg.  75.8 us, Total. 151.7 us (0.0%)
+[Performance] InitializeOnLoad PackageManagerHookGUIDConverter.RegisterPackagesEventHandler                              :        2 samples, Peak.  52.5 us (1.0x), Avg.  50.9 us, Total. 101.8 us (0.0%)
+[Performance] InitializeOnLoad RuntimeEditorDelegateRegistration.Initialize                                              :        2 samples, Peak.  72.9 us (1.0x), Avg.  72.1 us, Total. 144.3 us (0.0%)
+[Performance] InitializeOnLoad EditorEventCallbacks.InitializeFontAssetResourceChangeCallBacks                           :        2 samples, Peak.   511 us (1.0x), Avg.   489 us, Total. 978.9 us (0.0%)
+[Performance] InitializeOnLoad SceneTemplateService.Init                                                                 :        2 samples, Peak.   205 us (1.4x), Avg.   146 us, Total. 292.6 us (0.0%)
+[Performance] InitializeOnLoad EntitlementsErrorChecker.OpenFirstEntitlementError                                        :        2 samples, Peak.  12.2 ms (1.6x), Avg.  7.57 ms, Total. 15.13 ms (0.3%)
+[Performance] InitializeOnLoad ScopedRegistryAddedPopup.SubscribeToRegistriesAdded                                       :        2 samples, Peak.  50.0 us (1.1x), Avg.  47.1 us, Total. 94.30 us (0.0%)
+[Performance] InitializeOnLoad DiagnosticSwitchesConsoleMessage.Init                                                     :        2 samples, Peak.  3.75 ms (1.8x), Avg.  2.12 ms, Total. 4.243 ms (0.1%)
+[Performance] InitializeOnLoad SysrootManager.Initialize                                                                 :        2 samples, Peak.   281 us (1.1x), Avg.   261 us, Total. 522.6 us (0.0%)
+[Performance] InitializeOnLoad AssetPostprocessingInternal.RefreshCustomDependencies                                     :        2 samples, Peak.  1.33 ms (1.5x), Avg.   910 us, Total. 1.820 ms (0.0%)
+[Performance] InitializeOnLoad EditorWindow.Initialize                                                                   :        2 samples, Peak.  86.8 us (1.0x), Avg.  84.2 us, Total. 168.3 us (0.0%)
+[Performance] InitializeOnLoad SceneVisibilityManager.Initialize                                                         :        2 samples, Peak.  2.51 ms (1.7x), Avg.  1.45 ms, Total. 2.907 ms (0.1%)
+[Performance] InitializeOnLoad MemoryProfilerCompilationGuard.InjectCompileGuard                                         :        2 samples, Peak.  69.4 us (1.1x), Avg.  64.7 us, Total. 129.5 us (0.0%)
+[Performance] ProcessService.EditorAfterLoadAllAssemblies                                                                :        2 samples, Peak.   182 us (1.2x), Avg.   156 us, Total. 311.2 us (0.0%)
+[Performance] Application.ReadLicenseInfo                                                                                :        1 samples, Peak.  13.0 ms (1.0x), Avg.  13.0 ms, Total. 12.99 ms (0.2%)
+[Performance] Application.InitialRefresh                                                                                 :        1 samples, Peak.  1.47 s (1.0x), Avg.  1.47 s, Total. 1.468 s (26.7%)
+[Performance] Compiling Scripts                                                                                          :        1 samples, Peak.   222 ms (1.0x), Avg.   222 ms, Total. 221.8 ms (4.0%)
+[Performance] InitializeOnLoad RiderScriptEditor                                                                         :        1 samples, Peak.  5.05 ms (1.0x), Avg.  5.05 ms, Total. 5.051 ms (0.1%)
+[Performance] InitializeOnLoad CallbackInitializer                                                                       :        1 samples, Peak.   902 us (1.0x), Avg.   902 us, Total. 902.4 us (0.0%)
+[Performance] InitializeOnLoad PlasticPlugin                                                                             :        1 samples, Peak.  43.3 ms (1.0x), Avg.  43.3 ms, Total. 43.26 ms (0.8%)
+[Performance] InitializeOnLoad PrefabLayoutRebuilder                                                                     :        1 samples, Peak.   150 us (1.0x), Avg.   150 us, Total. 150.4 us (0.0%)
+[Performance] InitializeOnLoad ToolbarBootstrap                                                                          :        1 samples, Peak.   174 us (1.0x), Avg.   174 us, Total. 173.6 us (0.0%)
+[Performance] InitializeOnLoad RerunCallbackInitializer                                                                  :        1 samples, Peak.  1.11 ms (1.0x), Avg.  1.11 ms, Total. 1.107 ms (0.0%)
+[Performance] InitializeOnLoad UnityTestProtocolStarter                                                                  :        1 samples, Peak.   247 us (1.0x), Avg.   247 us, Total. 247.1 us (0.0%)
+[Performance] InitializeOnLoad TestStarter                                                                               :        1 samples, Peak.   303 us (1.0x), Avg.   303 us, Total. 303.3 us (0.0%)
+[Performance] InitializeOnLoad BackgroundWatcher                                                                         :        1 samples, Peak.   286 us (1.0x), Avg.   286 us, Total. 285.6 us (0.0%)
+[Performance] InitializeOnLoad VSUsageUtility                                                                            :        1 samples, Peak.  14.1 ms (1.0x), Avg.  14.1 ms, Total. 14.14 ms (0.3%)
+[Performance] InitializeOnLoad VisualStudioEditor                                                                        :        1 samples, Peak.  2.33 ms (1.0x), Avg.  2.33 ms, Total. 2.328 ms (0.0%)
+[Performance] InitializeOnLoad VisualStudioIntegration                                                                   :        1 samples, Peak.   259 us (1.0x), Avg.   259 us, Total. 259.2 us (0.0%)
+[Performance] InitializeOnLoad TestRunnerApiListener                                                                     :        1 samples, Peak.  41.3 us (1.0x), Avg.  41.3 us, Total. 41.30 us (0.0%)
+[Performance] InitializeOnLoad VSCodeScriptEditor                                                                        :        1 samples, Peak.  1.03 ms (1.0x), Avg.  1.03 ms, Total. 1.027 ms (0.0%)
+[Performance] InitializeOnLoad TestJobDataHolder.ResumeRunningJobs                                                       :        1 samples, Peak.   542 us (1.0x), Avg.   542 us, Total. 541.5 us (0.0%)
+[Performance] InitializeOnLoad AnalyticsReporter.RegisterCallbacks                                                       :        1 samples, Peak.   113 us (1.0x), Avg.   113 us, Total. 113.0 us (0.0%)
+[Performance] DidReloadScriptsTestListCache.ScriptReloaded                                                               :        1 samples, Peak.   404 us (1.0x), Avg.   404 us, Total. 404.2 us (0.0%)
+[Performance] DidReloadScriptsTestRunnerWindow.CompilationCallback                                                       :        1 samples, Peak.   520 us (1.0x), Avg.   520 us, Total. 519.7 us (0.0%)
+[Performance] DidReloadScriptsAdvancedDropdownWindow.OnScriptReload                                                      :        1 samples, Peak.   261 us (1.0x), Avg.   261 us, Total. 261.1 us (0.0%)
+[Performance] SyncVS.PostprocessSyncProject                                                                              :        1 samples, Peak.  38.7 us (1.0x), Avg.  38.7 us, Total. 38.70 us (0.0%)
+[Performance] Application.ImportPackagesAndSetTemplateWhenCreatingProject                                                :        1 samples, Peak.  7.37 ms (1.0x), Avg.  7.37 ms, Total. 7.374 ms (0.1%)
+[Performance] Application.SyncCurrentColorSpace                                                                          :        1 samples, Peak.  63.6 ms (1.0x), Avg.  63.6 ms, Total. 63.56 ms (1.2%)
+[Performance] Application.OnUsbDevicesChanged                                                                            :        1 samples, Peak.  34.6 ms (1.0x), Avg.  34.6 ms, Total. 34.55 ms (0.6%)
+[Performance] Application.AssetInstanceCacheUpdate                                                                       :        1 samples, Peak.   100 ns (1.0x), Avg.   100 ns, Total. 100.0 ns (0.0%)
+[Performance] Application.UnityExtensions.Initialize                                                                     :        1 samples, Peak.   578 us (1.0x), Avg.   578 us, Total. 577.9 us (0.0%)
+[Performance] Application.InitializeManagedCompilationPipeline                                                           :        1 samples, Peak.  41.8 ms (1.0x), Avg.  41.8 ms, Total. 41.78 ms (0.8%)
+[Performance] Application.ExecuteStartups                                                                                :        1 samples, Peak.  34.0 ms (1.0x), Avg.  34.0 ms, Total. 33.98 ms (0.6%)
+[Performance] Menu.RegisterMenuInterface                                                                                 :       26 samples, Peak.   700 ns (5.9x), Avg.   119 ns, Total. 3.100 us (0.0%)
+[Performance] Gizmo.RebuildRenderers                                                                                     :        2 samples, Peak.  33.4 ms (2.0x), Avg.  16.8 ms, Total. 33.57 ms (0.6%)
+[Performance] Gizmo.AddGizmoRenderers                                                                                    :       96 samples, Peak.  1.34 ms (67.3x), Avg.  19.9 us, Total. 1.908 ms (0.0%)
+[Performance] Application.editorInitializingProject                                                                      :        1 samples, Peak.  16.1 us (1.0x), Avg.  16.1 us, Total. 16.10 us (0.0%)
+[Performance] Application.InitializeMenu                                                                                 :        1 samples, Peak.  51.6 ms (1.0x), Avg.  51.6 ms, Total. 51.56 ms (0.9%)
+[Performance] Menu.RebuildAll                                                                                            :        1 samples, Peak.  51.6 ms (1.0x), Avg.  51.6 ms, Total. 51.56 ms (0.9%)
+[Performance] Menu.BuildRegisteredMenuInterfaces                                                                         :        1 samples, Peak.  50.4 ms (1.0x), Avg.  50.4 ms, Total. 50.43 ms (0.9%)
+[Performance] Menu.FilterMenuItem                                                                                        :      526 samples, Peak.  19.8 ms (523.4x), Avg.  37.9 us, Total. 19.92 ms (0.4%)
+[Performance] UpdateAllMenus                                                                                             :        1 samples, Peak.   264 us (1.0x), Avg.   264 us, Total. 263.9 us (0.0%)
+[Performance] Menu.RebuildOSMainMenu                                                                                     :        2 samples, Peak.  1.02 ms (1.1x), Avg.   931 us, Total. 1.862 ms (0.0%)
+[Performance] EditorSceneManager.sceneClosing: UnityEditor.SceneVisibilityManager.EditorSceneManagerOnSceneClosing       :        1 samples, Peak.   180 us (1.0x), Avg.   180 us, Total. 179.8 us (0.0%)
+[Performance] EditorSceneManager.activeSceneChangedInEditMode: callback in UnityEditor.Search.SearchMonitor              :        1 samples, Peak.  33.3 us (1.0x), Avg.  33.3 us, Total. 33.30 us (0.0%)
+[Performance] GUIView.RepaintAll.PlayerLoopController                                                                    :        1 samples, Peak.   800 ns (1.0x), Avg.   800 ns, Total. 800.0 ns (0.0%)
+[Performance] EditorSceneManager.newSceneCreated: UnityEditor.SceneVisibilityManager.EditorSceneManagerOnNewSceneCreated :        1 samples, Peak.   165 us (1.0x), Avg.   165 us, Total. 164.8 us (0.0%)
+[Performance] EditorSceneManager.newSceneCreated: UnityEditor.SceneManagement.StageNavigationManager.OnNewSceneCreated   :        1 samples, Peak.  33.5 us (1.0x), Avg.  33.5 us, Total. 33.50 us (0.0%)
+[Performance] Application.InvokeFinishedLoadingProject                                                                   :        1 samples, Peak.   160 ms (1.0x), Avg.   160 ms, Total. 159.9 ms (2.9%)
+[Performance] ProcessService.OnProjectLoaded                                                                             :        1 samples, Peak.  21.3 us (1.0x), Avg.  21.3 us, Total. 21.30 us (0.0%)
+[Performance] VersionControl.Task.Wait                                                                                   :        1 samples, Peak.  9.90 us (1.0x), Avg.  9.90 us, Total. 9.900 us (0.0%)
+[Performance] SceneDataContainer.TransformHierarchyChangedSetParentCallback                                              :        6 samples, Peak.  7.30 us (5.1x), Avg.  1.43 us, Total. 8.600 us (0.0%)
+[Performance] SceneVisibilityState.IsFlagSetInParents                                                                    :        6 samples, Peak.  1.00 us (3.8x), Avg.   267 ns, Total. 1.600 us (0.0%)
+[Performance] BuildAssetBundles                                                                                          :        1 samples, Peak.   850 ms (1.0x), Avg.   850 ms, Total. 849.5 ms (15.5%)
+[Performance] AssetModificationProcessor.OnWillSaveAssets                                                                :        2 samples, Peak.   190 us (1.9x), Avg.  97.7 us, Total. 195.4 us (0.0%)
+[Performance] StateMacroSavedEvent.OnWillSaveAssets                                                                      :        2 samples, Peak.   169 us (2.0x), Avg.  85.1 us, Total. 170.2 us (0.0%)
+[Performance] FlowMacroSavedEvent.OnWillSaveAssets                                                                       :        2 samples, Peak.  89.6 us (2.0x), Avg.  45.2 us, Total. 90.30 us (0.0%)
+[Performance] BuilderAssetModificationProcessor.OnWillSaveAssets                                                         :        2 samples, Peak.   496 us (2.0x), Avg.   254 us, Total. 507.1 us (0.0%)
+[Performance] TerrainModificationProcessor.OnWillSaveAssets                                                              :        2 samples, Peak.   270 us (2.0x), Avg.   136 us, Total. 271.3 us (0.0%)
+[Performance] AssetDatabase.ImportAssets                                                                                 :        2 samples, Peak.  4.00 us (2.0x), Avg.  2.05 us, Total. 4.100 us (0.0%)
+[Performance] GenerateAssemblyTypeInfos                                                                                  :        2 samples, Peak.   265 ms (1.1x), Avg.   250 ms, Total. 499.0 ms (9.1%)
+[Performance] AssetDatabase.Refresh                                                                                      :        1 samples, Peak.  1.64 ms (1.0x), Avg.  1.64 ms, Total. 1.639 ms (0.0%)
+[Performance] Application.Shutdown.CollabTerminate                                                                       :        1 samples, Peak.  1.90 us (1.0x), Avg.  1.90 us, Total. 1.900 us (0.0%)
+[Performance] Application.Shutdown.CollabCleanup                                                                         :        1 samples, Peak.  62.8 us (1.0x), Avg.  62.8 us, Total. 62.80 us (0.0%)
+[Performance] Application.Shutdown.SaveDefaultWindowPreferences                                                          :        1 samples, Peak.  52.3 us (1.0x), Avg.  52.3 us, Total. 52.30 us (0.0%)
+[Performance] Application.Shutdown.SaveSceneManagerSetup                                                                 :        1 samples, Peak.   475 us (1.0x), Avg.   475 us, Total. 474.7 us (0.0%)
+[Performance] Application.Shutdown.CleanupAllContainerWindows                                                            :        1 samples, Peak.   400 ns (1.0x), Avg.   400 ns, Total. 400.0 ns (0.0%)
+[Performance] EditorApplication.quitting: UnityEditor.Search.SearchMonitor.OnQuitting                                    :        1 samples, Peak.  1.14 ms (1.0x), Avg.  1.14 ms, Total. 1.140 ms (0.0%)
+[Performance] EditorApplication.quitting: callback in UnityEditor.TextCore.Text.EditorEventCallbacks                     :        1 samples, Peak.  9.90 ms (1.0x), Avg.  9.90 ms, Total. 9.899 ms (0.2%)
+[Performance] Application.Shutdown.PauseProfilerSession                                                                  :        1 samples, Peak.  24.8 us (1.0x), Avg.  24.8 us, Total. 24.80 us (0.0%)
+[Performance] Application.Shutdown.PauseAssetImportWorkers                                                               :        1 samples, Peak.  85.4 us (1.0x), Avg.  85.4 us, Total. 85.40 us (0.0%)
+[Performance] Application.Shutdown.SaveAssets                                                                            :        1 samples, Peak.   225 us (1.0x), Avg.   225 us, Total. 224.6 us (0.0%)
+[Performance] Application.Shutdown.CleanupRenderPipeline                                                                 :        1 samples, Peak.   800 ns (1.0x), Avg.   800 ns, Total. 800.0 ns (0.0%)
+[Performance] Application.Shutdown.StopPreloadManager                                                                    :        1 samples, Peak.  9.97 ms (1.0x), Avg.  9.97 ms, Total. 9.968 ms (0.2%)
+[Performance] Application.Shutdown.DestroyWorld                                                                          :        1 samples, Peak.   252 us (1.0x), Avg.   252 us, Total. 251.8 us (0.0%)
+[Performance] Application.Shutdown.CleanupAfterLoad                                                                      :        1 samples, Peak.  1.86 ms (1.0x), Avg.  1.86 ms, Total. 1.861 ms (0.0%)
+[Performance] Application.Shutdown.Progress                                                                              :        1 samples, Peak.  4.00 us (1.0x), Avg.  4.00 us, Total. 4.000 us (0.0%)
+[Performance] Application.Shutdown.GICleanupManagers                                                                     :        1 samples, Peak.   637 us (1.0x), Avg.   637 us, Total. 637.2 us (0.0%)
+[Performance] Application.Shutdown.MenuCleanupClass                                                                      :        1 samples, Peak.   118 us (1.0x), Avg.   118 us, Total. 117.9 us (0.0%)
+[Performance] Application.Shutdown.ADBSaveStateBeforeShutdown                                                            :        1 samples, Peak.  3.90 us (1.0x), Avg.  3.90 us, Total. 3.900 us (0.0%)
+[Performance] Application.Shutdown.RemoteShutdown                                                                        :        1 samples, Peak.   900 ns (1.0x), Avg.   900 ns, Total. 900.0 ns (0.0%)
+[Performance] Application.Shutdown.CleanupVCProvider                                                                     :        1 samples, Peak.  8.00 us (1.0x), Avg.  8.00 us, Total. 8.000 us (0.0%)
+[Performance] Application.Shutdown.InputShutdown                                                                         :        1 samples, Peak.  1.30 us (1.0x), Avg.  1.30 us, Total. 1.300 us (0.0%)
+[Performance] Application.Shutdown.GizmoManagerDestroy                                                                   :        1 samples, Peak.   606 us (1.0x), Avg.   606 us, Total. 606.4 us (0.0%)
+[Performance] Application.Shutdown.ProfilerSession                                                                       :        1 samples, Peak.  92.1 us (1.0x), Avg.  92.1 us, Total. 92.10 us (0.0%)
+[Performance] Application.Shutdown.ReleaseGfxWindowOnAllGUIViews                                                         :        1 samples, Peak.   200 ns (1.0x), Avg.   200 ns, Total. 200.0 ns (0.0%)
+[Performance] Application.Shutdown.CleanupEngine                                                                         :        1 samples, Peak.  98.4 ms (1.0x), Avg.  98.4 ms, Total. 98.36 ms (1.8%)
+[Performance] Application.Shutdown.CleanupAssetDatabase                                                                  :        1 samples, Peak.  3.79 ms (1.0x), Avg.  3.79 ms, Total. 3.793 ms (0.1%)
+[Performance] Application.Shutdown.ScriptCompilationCleanUp                                                              :        1 samples, Peak.  8.10 us (1.0x), Avg.  8.10 us, Total. 8.100 us (0.0%)
+[Performance] Application.Shutdown.DestroyJobSystem                                                                      :        1 samples, Peak.  27.5 us (1.0x), Avg.  27.5 us, Total. 27.50 us (0.0%)
+[Performance] Application.Shutdown.CleanupPersistentManager                                                              :        1 samples, Peak.  2.96 ms (1.0x), Avg.  2.96 ms, Total. 2.962 ms (0.1%)
+[Performance] Application.Shutdown.CleanupAsyncReadManager                                                               :        1 samples, Peak.   131 us (1.0x), Avg.   131 us, Total. 131.3 us (0.0%)
+[Performance] Application.Shutdown.CleanupProgressBar                                                                    :        1 samples, Peak.   400 ns (1.0x), Avg.   400 ns, Total. 400.0 ns (0.0%)
+[Performance] Application.Shutdown.CleanupMono                                                                           :        1 samples, Peak.  31.2 ms (1.0x), Avg.  31.2 ms, Total. 31.21 ms (0.6%)
+[Performance] Application.Shutdown.CleanupStdConverters                                                                  :        1 samples, Peak.  8.00 us (1.0x), Avg.  8.00 us, Total. 8.000 us (0.0%)
+[Performance] Application.Shutdown.UnloadAllPlatformSupportModuleNativeDlls                                              :        1 samples, Peak.   200 ns (1.0x), Avg.   200 ns, Total. 200.0 ns (0.0%)
+[Performance] Application.Shutdown.UnloadAllPlatformSupportNativeLibraries                                               :        1 samples, Peak. 0.0 (-nan(ind)x), Avg. 0.0, Total. 0.0 (0.0%)
+[Performance] Application.Shutdown.CleanupAutoDocumentation                                                              :        1 samples, Peak.   300 us (1.0x), Avg.   300 us, Total. 299.7 us (0.0%)
+[Performance] Application.Shutdown.ShaderNameManagerDestroy                                                              :        1 samples, Peak.  40.4 us (1.0x), Avg.  40.4 us, Total. 40.40 us (0.0%)
+[Performance] Application.Shutdown.CleanupCacheServer                                                                    :        1 samples, Peak.   100 ns (1.0x), Avg.   100 ns, Total. 100.0 ns (0.0%)
+[Performance] Application.Shutdown.Virtualization_Shutdown                                                               :        1 samples, Peak.   300 ns (1.0x), Avg.   300 ns, Total. 300.0 ns (0.0%)
+[Performance] Application.Shutdown.DevConnections                                                                        :        1 samples, Peak.   129 us (1.0x), Avg.   129 us, Total. 129.4 us (0.0%)
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server::Kill -- Server was shutdown
+Memory Statistics:
+[ALLOC_TEMP_TLS] TLS Allocator
+  StackAllocators : 
+    [ALLOC_TEMP_CurlRequest]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 1 frames
+      Initial Block Size 16.0 MB
+      Current Block Size 16.0 MB
+      Peak Allocated Bytes 13.2 MB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 8]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 4]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 5.8 KB
+      Overflow Count 1
+    [ALLOC_TEMP_AUDIO_FMOD mixer thread]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_AssetDatabase.FileHasherReader] x 4
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 141 B
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 5]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 11]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 1.5 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 3]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_BatchDeleteObjects]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_CoreBusinessMetricsCache]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 8.0 KB
+      Overflow Count 0
+    [ALLOC_TEMP_REST Message Handler]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 13]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 12.2 KB
+      Overflow Count 1
+    [ALLOC_TEMP_Background Job.Worker 2]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_AssetDatabase.IOService]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 10]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 12]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 70.7 KB
+      Overflow Count 1
+    [ALLOC_TEMP_Loading.PreloadManager]
+      Initial Block Size 32.0 MB
+      Current Block Size 32.0 MB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Profiler.Dispatcher]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 14]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 26.4 KB
+      Overflow Count 1
+    [ALLOC_TEMP_Job.Worker 3]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 3.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 7]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 5]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_CurlRequest]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 13]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 2]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 6]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 11]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 1.7 KB
+      Overflow Count 1
+    [ALLOC_TEMP_Job.Worker 0]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 19.8 KB
+      Overflow Count 1
+    [ALLOC_TEMP_Background Job.Worker 9]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 5]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 6]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_DirMonitor]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0.9 KB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 9]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 6.2 KB
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 1]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Loading.AsyncRead]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 128 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 10]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 6]
+      Initial Block Size 32.0 KB
+      Current Block Size 60.0 KB
+      Peak Allocated Bytes 31.8 KB
+      Overflow Count 0
+    [ALLOC_TEMP_AUDIO_FMOD (WASAPI) feeder thread]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 168 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 1]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_AUDIO_FMOD stream thread]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_AssetDatabase.FileHasherHasher] x 4
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 141 B
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 2]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 7]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 15]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 8]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 1]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 0]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 3]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_EditorTaskManager]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_BakingJobs.Worker 4]
+      Initial Block Size 256.0 KB
+      Current Block Size 256.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 12]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_HTTP REST Server]
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 76 B
+      Overflow Count 0
+    [ALLOC_TEMP_AssetGarbageCollectorHelper] x 15
+      Initial Block Size 64.0 KB
+      Current Block Size 64.0 KB
+      Peak Allocated Bytes 0 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 0]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 4]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Background Job.Worker 14]
+      Initial Block Size 32.0 KB
+      Current Block Size 32.0 KB
+      Peak Allocated Bytes 54 B
+      Overflow Count 0
+    [ALLOC_TEMP_Job.Worker 7]
+      Initial Block Size 256.0 KB
+      Current Block Size 0.6 MB
+      Peak Allocated Bytes 0.6 MB
+      Overflow Count 0
+[ALLOC_MEMORYPROFILER]
+  Peak usage frame count: [0.5 MB-1.0 MB]: 1 frames
+  Requested Block Size 1.0 MB
+  Peak Block count 1
+  Peak Allocated memory 0.5 MB
+  Peak Large allocation bytes 0 B
+[ALLOC_DEFAULT] Dual Thread Allocator
+  Peak main deferred allocation count 1295
+    [ALLOC_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 7.6 MB
+    [ALLOC_DEFAULT_MAIN]
+      Peak usage frame count: [32.0 MB-64.0 MB]: 1 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 4
+      Peak Allocated memory 48.2 MB
+      Peak Large allocation bytes 0 B
+    [ALLOC_DEFAULT_THREAD]
+      Peak usage frame count: [2.0 MB-4.0 MB]: 1 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 1
+      Peak Allocated memory 3.9 MB
+      Peak Large allocation bytes 0 B
+[ALLOC_TEMP_JOB_1_FRAME]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_2_FRAMES]
+  Initial Block Size 2.0 MB
+  Used Block Count 1
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_4_FRAMES (JobTemp)]
+  Initial Block Size 2.0 MB
+  Used Block Count 15
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_TEMP_JOB_ASYNC (Background)]
+  Initial Block Size 1.0 MB
+  Used Block Count 7
+  Overflow Count (too large) 0
+  Overflow Count (full) 0
+[ALLOC_GFX] Dual Thread Allocator
+  Peak main deferred allocation count 0
+    [ALLOC_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 7.6 MB
+    [ALLOC_GFX_MAIN]
+      Peak usage frame count: [4.0 MB-8.0 MB]: 1 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 1
+      Peak Allocated memory 6.6 MB
+      Peak Large allocation bytes 0 B
+    [ALLOC_GFX_THREAD]
+      Peak usage frame count: [0-1.0 KB]: 1 frames
+      Requested Block Size 16.0 MB
+      Peak Block count 1
+      Peak Allocated memory 4.0 KB
+      Peak Large allocation bytes 0 B
+[ALLOC_CACHEOBJECTS] Dual Thread Allocator
+  Peak main deferred allocation count 836
+    [ALLOC_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 7.6 MB
+    [ALLOC_CACHEOBJECTS_MAIN]
+      Peak usage frame count: [32.0 MB-64.0 MB]: 1 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 14
+      Peak Allocated memory 49.2 MB
+      Peak Large allocation bytes 10.7 MB
+    [ALLOC_CACHEOBJECTS_THREAD]
+      Peak usage frame count: [0-1.0 KB]: 1 frames
+      Requested Block Size 4.0 MB
+      Peak Block count 0
+      Peak Allocated memory 0 B
+      Peak Large allocation bytes 0 B
+[ALLOC_TYPETREE] Dual Thread Allocator
+  Peak main deferred allocation count 744
+    [ALLOC_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 7.6 MB
+    [ALLOC_TYPETREE_MAIN]
+      Peak usage frame count: [8.0 MB-16.0 MB]: 1 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 7
+      Peak Allocated memory 12.3 MB
+      Peak Large allocation bytes 0 B
+    [ALLOC_TYPETREE_THREAD]
+      Peak usage frame count: [1.0 KB-2.0 KB]: 1 frames
+      Requested Block Size 2.0 MB
+      Peak Block count 1
+      Peak Allocated memory 1.9 KB
+      Peak Large allocation bytes 0 B
+[ALLOC_PROFILER]
+  Peak usage frame count: [64.0 KB-128.0 KB]: 1 frames
+  Requested Block Size 16.0 MB
+  Peak Block count 1
+  Peak Allocated memory 71.4 KB
+  Peak Large allocation bytes 0 B
+    [ALLOC_PROFILER_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 1.9 KB
+[ALLOC_PROFILER_EDITOR]
+  Peak usage frame count: [0-1.0 KB]: 1 frames
+  Requested Block Size 1.0 MB
+  Peak Block count 0
+  Peak Allocated memory 0 B
+  Peak Large allocation bytes 0 B
+    [ALLOC_PROFILER_BUCKET]
+      Large Block size 32.0 MB
+      Used Block count 1
+      Peak Allocated bytes 1.9 KB
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1797522696511,"processId":16128,"allocatedMemory":6947082,"memoryLabels":[{"Default":10327},{"Permanent":15296},{"NewDelete":98315},{"Thread":4229244},{"Manager":31001},{"VertexData":684},{"Geometry":560},{"Texture":168},{"Shader":67810},{"Material":24},{"GfxDevice":49856},{"Animation":248},{"Audio":3928},{"FontEngine":272},{"Physics":305},{"Serialization":744},{"Input":14720},{"JobScheduler":200},{"Mono":40},{"ScriptingNativeRuntime":43568},{"BaseObject":1627148},{"Resource":1168},{"Renderer":1960},{"Transform":16},{"File":840},{"WebCam":80},{"Culling":40},{"Terrain":1025},{"Wind":24},{"STL":48},{"String":17109},{"DynamicArray":62193},{"HashMap":79827},{"Utility":13159},{"Curl":4335},{"PoolAlloc":32424},{"AI":40},{"TypeTree":2080},{"ScriptManager":440},{"RuntimeInitializeOnLoadManager":80},{"SpriteAtlas":128},{"GI":3744},{"Unet":16},{"Director":7848},{"WebRequest":688},{"VR":45985},{"SceneManager":608},{"Video":72},{"LazyScriptCache":40},{"NativeArray":12},{"Camera":25},{"Secure":1},{"SerializationCache":624},{"APIUpdating":5872},{"Subsystems":392},{"VirtualTexturing":57896},{"StaticSafetyDebugInfo":327760},{"EditorGui":80},{"EditorUtility":13367},{"VersionControl":4},{"Undo":426},{"AssetDatabase":10553},{"RestService":1414},{"EditorGi":368},{"License":3632},{"UnityConnect":28344},{"Collab":737},{"Upm":1600},{"DrivenProperties":96},{"HubClient":40},{"LocalIPC":276},{"ProfilerEditor":20133},{"CoreBusinessMetrics":2915},{"AssetReference":40}]}

@@ -67,14 +67,14 @@ namespace RaftAAALighting
         private float _targetWetness;
         private float _targetNight;
 
-        private float _targetCloudCoverage = 0.42f;
-        private float _targetCloudDensity = 0.85f;
+        private float _targetCloudCoverage = 0.38f;
+        private float _targetCloudDensity = 0.98f;
         private float _targetCloudDarkness = 0.0f;
         private float _targetCloudAltOffset = 0.0f;
-        private float _targetCloudWispy = 0.30f;
-        private float _targetCloudTypeBias = 0.50f;
-        private float _targetCirrusAmount = 0.45f;
-        private float _targetAltocumulusAmount = 0.30f;
+        private float _targetCloudWispy = 0.24f;
+        private float _targetCloudTypeBias = 0.56f;
+        private float _targetCirrusAmount = 0.42f;
+        private float _targetAltocumulusAmount = 0.28f;
         private Vector2 _targetWindVelocity = new Vector2(85f, 35f);
         private float _targetWindDirRad = 0.38f;
 
@@ -233,15 +233,15 @@ namespace RaftAAALighting
                 switch (wt)
                 {
                     case UniqueWeatherType.Calm:
-                        // Calm sea: fair-weather puffy cumulus + graceful high wispy cirrus streaks
-                        cloudCov = 0.34f;
-                        cloudDens = 0.78f;
+                        // Calm sea: distinct puffy cotton-candy cumulus clumps + sunlit gaps + graceful high cirrus
+                        cloudCov = 0.30f;
+                        cloudDens = 0.92f;
                         cloudDark = 0.0f;
-                        cloudAlt = 140f;
-                        cloudWispy = 0.36f;
-                        cloudType = 0.42f;
-                        cirrusAmt = 0.65f;
-                        altoAmt = 0.28f;
+                        cloudAlt = 110f;
+                        cloudWispy = 0.28f;
+                        cloudType = 0.52f;
+                        cirrusAmt = 0.55f;
+                        altoAmt = 0.22f;
                         windMag = 68.0f;
                         break;
                     case UniqueWeatherType.Fog:
@@ -263,16 +263,16 @@ namespace RaftAAALighting
                     case UniqueWeatherType.Rain:
                         overcast = 1.0f;
                         sunVis = 0.0f;
-                        // Heavy opaque storm cumulonimbus overcast (blocks sun completely!)
+                        // Heavy, low, rolling dark storm cumulonimbus overcast (blocks sun completely!)
                         cloudCov = 0.98f;
-                        cloudDens = 1.65f;
-                        cloudDark = 0.88f;
-                        cloudAlt = -290f;
-                        cloudWispy = 0.10f;
-                        cloudType = 0.92f; // Towering Cumulonimbus
+                        cloudDens = 1.85f;
+                        cloudDark = 0.92f;
+                        cloudAlt = -350f;
+                        cloudWispy = 0.08f;
+                        cloudType = 0.96f; // Towering Rolling Cumulonimbus
                         cirrusAmt = 0.0f;
                         altoAmt = 0.0f;
-                        windMag = 195.0f;
+                        windMag = 235.0f;
                         if (!inNoWeatherRegion && IsWeatherParticleActivelyFalling(_weatherMgr.GetCurrentWeather()))
                         {
                             rain = 1.0f;
@@ -287,16 +287,16 @@ namespace RaftAAALighting
                         overcast = 0.30f;
                         sunVis = 0.65f;
                         wetness = 0.0f;
-                        // Dramatic fast-moving broken trade-wind cumulus + high altocumulus & cirrus
-                        cloudCov = 0.64f;
-                        cloudDens = 1.10f;
-                        cloudDark = 0.34f;
-                        cloudAlt = -90f;
-                        cloudWispy = 0.22f;
-                        cloudType = 0.72f; // Towering cumulus + stratocumulus mix
-                        cirrusAmt = 0.40f;
-                        altoAmt = 0.55f;
-                        windMag = 175.0f;
+                        // Dramatic fast-moving broken towering cumulus with dramatic sunbeams
+                        cloudCov = 0.62f;
+                        cloudDens = 1.22f;
+                        cloudDark = 0.38f;
+                        cloudAlt = -110f;
+                        cloudWispy = 0.20f;
+                        cloudType = 0.78f; // Towering cumulus + turbulent billows
+                        cirrusAmt = 0.35f;
+                        altoAmt = 0.45f;
+                        windMag = 190.0f;
                         break;
                     case UniqueWeatherType.Snow:
                     case UniqueWeatherType.SnowRough:
@@ -316,15 +316,15 @@ namespace RaftAAALighting
                         windMag = wt == UniqueWeatherType.SnowRough ? 165.0f : 95.0f;
                         break;
                     default:
-                        // Default weather: rich tropical cumulus + dappled altocumulus + wispy cirrus
-                        cloudCov = 0.44f;
-                        cloudDens = 0.88f;
+                        // Default weather: plump tropical cotton-candy cumulus clumps + clear gaps for Tyndall sunbeams
+                        cloudCov = 0.38f;
+                        cloudDens = 0.98f;
                         cloudDark = 0.0f;
                         cloudAlt = 0f;
-                        cloudWispy = 0.30f;
-                        cloudType = 0.52f;
-                        cirrusAmt = 0.50f;
-                        altoAmt = 0.36f;
+                        cloudWispy = 0.24f;
+                        cloudType = 0.56f;
+                        cirrusAmt = 0.42f;
+                        altoAmt = 0.28f;
                         windMag = 92.0f;
                         break;
                 }
@@ -388,9 +388,10 @@ namespace RaftAAALighting
                     wetness = Mathf.Max(wetness, 1.0f);
                     activelyRaining = true;
                     cloudCov = Mathf.Max(cloudCov, 0.98f);
-                    cloudDens = Mathf.Max(cloudDens, 1.65f);
-                    cloudDark = Mathf.Max(cloudDark, 0.88f);
-                    cloudType = Mathf.Max(cloudType, 0.90f);
+                    cloudDens = Mathf.Max(cloudDens, 1.85f);
+                    cloudDark = Mathf.Max(cloudDark, 0.92f);
+                    cloudAlt = Mathf.Min(cloudAlt, -350f);
+                    cloudType = Mathf.Max(cloudType, 0.96f);
                     cirrusAmt = 0f;
                     altoAmt = 0f;
                     if (weatherName == "Clear" || weatherName == "Default" || weatherName == "Calm") weatherName = "Rain";

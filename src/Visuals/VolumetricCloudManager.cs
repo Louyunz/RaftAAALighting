@@ -14,6 +14,7 @@ namespace RaftAAALighting
     public sealed class VolumetricCloudManager
     {
         private static readonly int IdTempCloudRT = Shader.PropertyToID("_RaftAAA_VolCloudHalfRT");
+        private static readonly int IdTempGodRayRT = Shader.PropertyToID("_RaftAAA_VolCloudGodRayRT");
         private static readonly int IdCloudShapeTex = Shader.PropertyToID("_CloudShapeTex");
         private static readonly int IdCloudHistoryTex = Shader.PropertyToID("_CloudHistoryTex");
         private static readonly int IdCloudQuarterTex = Shader.PropertyToID("_CloudQuarterTex");
@@ -43,6 +44,7 @@ namespace RaftAAALighting
         private static readonly int IdShadowParams = Shader.PropertyToID("_CloudShadowParams");
         private static readonly int IdCloudShadowMapTex = Shader.PropertyToID("_CloudShadowMapTex");
         private static readonly int IdCloudShadowMapBounds = Shader.PropertyToID("_CloudShadowMapBounds");
+        private static readonly int IdCloudGodRayParams = Shader.PropertyToID("_CloudGodRayParams");
 
         private readonly ModConfig _cfg;
         private readonly WeatherAtmosphereTracker _weather;
@@ -78,6 +80,7 @@ namespace RaftAAALighting
         private bool _loadFailed;
         private bool _hookedPreCull;
         private bool _lastShadowEnabled;
+        private bool _lastGodRaysEnabled;
 
         private int _lastCmdW;
         private int _lastCmdH;
@@ -219,36 +222,56 @@ namespace RaftAAALighting
             _cloudMat.SetVector(IdCamPos, new Vector4(pos.x, pos.y, pos.z, cam.farClipPlane));
             _cloudMat.SetVector(IdCamForward, fwd);
 
-            // Fast 256x256 2D Cloud Shadow Map (baked every 2 frames -> ~12x faster than fullscreen 2K 3D density eval!)
-            bool use2DShadow = _cfg.EnableCloudShadows.Value && _cfg.UseFast2DCloudShadowMap.Value && _shadowCmd != null;
-            if (use2DShadow)
+            // Fast 384x384 2D Cloud Shadow Map (baked every 2 frames -> shared by Cloud Shadows & Volumetric Tyndall God-Rays!)
+            bool shadowOn = _cfg.EnableCloudShadows.Value;
+            bool godRaysOn = _cfg.EnableCloudGodRays.Value && _cfg.CloudGodRayIntensity.Value > 0.005f;
+            bool need2DShadowMap = (shadowOn && _cfg.UseFast2DCloudShadowMap.Value) || godRaysOn;
+
+            if (_shadowCmd != null)
             {
-                EnsureCloudShadowMapRT();
-                const float halfExtent = 1200f;
-                int frame = Time.frameCount;
-                Vector2 curXZ = new Vector2(pos.x, pos.z);
-                bool needBake = !_cloudShadowMapValid || (frame - _lastShadowMapBakeFrame) >= 2 || (curXZ - _lastShadowMapCenterXZ).sqrMagnitude > 225f;
-
-                if (needBake)
-                {
-                    _lastShadowMapCenterXZ = curXZ;
-                    _lastShadowMapBakeFrame = frame;
-                    _cloudShadowMapValid = true;
-                }
-
-                _cloudMat.SetTexture(IdCloudShadowMapTex, _cloudShadowMapRT);
-                _cloudMat.SetVector(IdCloudShadowMapBounds, new Vector4(_lastShadowMapCenterXZ.x, _lastShadowMapCenterXZ.y, 1f / halfExtent, 1f));
-
                 _shadowCmd.Clear();
-                if (needBake)
+                if (need2DShadowMap)
                 {
-                    _shadowCmd.Blit(BuiltinRenderTextureType.None, _idCloudShadowMap, _cloudMat, 4);
+                    EnsureCloudShadowMapRT();
+                    const float halfExtent = 1800f;
+                    int frame = Time.frameCount;
+                    Vector2 curXZ = new Vector2(pos.x, pos.z);
+                    bool needBake = !_cloudShadowMapValid || (frame - _lastShadowMapBakeFrame) >= 2 || (curXZ - _lastShadowMapCenterXZ).sqrMagnitude > 225f;
+
+                    if (needBake)
+                    {
+                        _lastShadowMapCenterXZ = curXZ;
+                        _lastShadowMapBakeFrame = frame;
+                        _cloudShadowMapValid = true;
+                    }
+
+                    _cloudMat.SetTexture(IdCloudShadowMapTex, _cloudShadowMapRT);
+                    _cloudMat.SetVector(IdCloudShadowMapBounds, new Vector4(_lastShadowMapCenterXZ.x, _lastShadowMapCenterXZ.y, 1f / halfExtent, 1f));
+
+                    if (needBake)
+                    {
+                        _shadowCmd.Blit(BuiltinRenderTextureType.None, _idCloudShadowMap, _cloudMat, 4);
+                    }
                 }
-                _shadowCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _cloudMat, 2);
-            }
-            else if (_cfg.EnableCloudShadows.Value)
-            {
-                _cloudMat.SetVector(IdCloudShadowMapBounds, Vector4.zero);
+                else
+                {
+                    _cloudMat.SetVector(IdCloudShadowMapBounds, Vector4.zero);
+                }
+
+                if (shadowOn)
+                {
+                    _shadowCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _cloudMat, 2);
+                }
+
+                if (godRaysOn)
+                {
+                    int grW = Mathf.Max(64, cam.pixelWidth / 2);
+                    int grH = Mathf.Max(64, cam.pixelHeight / 2);
+                    _shadowCmd.GetTemporaryRT(IdTempGodRayRT, grW, grH, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+                    _shadowCmd.Blit(BuiltinRenderTextureType.None, IdTempGodRayRT, _cloudMat, 5);
+                    _shadowCmd.Blit(IdTempGodRayRT, BuiltinRenderTextureType.CameraTarget, _cloudMat, 6);
+                    _shadowCmd.ReleaseTemporaryRT(IdTempGodRayRT);
+                }
             }
 
             // Update 4x4 Checkerboard Temporal Reprojection matrices & ping-pong targets
@@ -309,8 +332,8 @@ namespace RaftAAALighting
             float thunderFlash = _weather != null ? _weather.ThunderFlashIntensity : 0.0f;
             float sunElev = _weather != null ? _weather.SunElevation : 0.5f;
 
-            float altMin = Mathf.Clamp(920f + altOffset, 600f, 1500f);
-            float altMax = altMin + Mathf.Lerp(1300f, 2150f, coverage);
+            float altMin = Mathf.Clamp(850f + altOffset, 500f, 1380f);
+            float altMax = altMin + Mathf.Lerp(2100f, 3050f, coverage);
             // Flat-ocean slab with smooth horizon perspective compression (no artificial Earth-curvature gap!)
             _cloudMat.SetVector(IdLayerParams, new Vector4(altMin, altMax, 0f, 85000f));
             _cloudMat.SetVector(IdWeatherParams, new Vector4(coverage, density, wispy, stormDark));
@@ -398,7 +421,10 @@ namespace RaftAAALighting
             _cloudMat.SetVector(IdHorizonColor, new Vector4(horizonCol.r, horizonCol.g, horizonCol.b, fogFactor));
 
             float shadowStrength = _cfg.EnableCloudShadows.Value ? Mathf.Clamp01(_cfg.CloudShadowStrength.Value) : 0f;
-            _cloudMat.SetVector(IdShadowParams, new Vector4(shadowStrength, 2400f, 1.0f, 0f));
+            _cloudMat.SetVector(IdShadowParams, new Vector4(shadowStrength, 2600f, 1.0f, 0f));
+
+            float godRayIntensity = _cfg.EnableCloudGodRays.Value ? Mathf.Clamp(_cfg.CloudGodRayIntensity.Value, 0f, 2.0f) : 0f;
+            _cloudMat.SetVector(IdCloudGodRayParams, new Vector4(godRayIntensity, 2400f, 1.0f, 3.0f));
         }
 
         private void RebuildCommandBufferIfNeeded(Camera cam)
@@ -437,13 +463,14 @@ namespace RaftAAALighting
                 }
             }
 
-            if (_shadowCmd != null && (sizeChanged || shadowOn != _lastShadowEnabled || (shadowOn && _shadowCmd.sizeInBytes == 0)))
+            bool godRaysOn = _cfg.EnableCloudGodRays.Value && _cfg.CloudGodRayIntensity.Value > 0.005f;
+            if (_shadowCmd != null && (shadowOn != _lastShadowEnabled || godRaysOn != _lastGodRaysEnabled))
             {
                 _lastShadowEnabled = shadowOn;
-                _shadowCmd.Clear();
-                if (shadowOn)
+                _lastGodRaysEnabled = godRaysOn;
+                if (!shadowOn && !godRaysOn)
                 {
-                    _shadowCmd.Blit(BuiltinRenderTextureType.None, BuiltinRenderTextureType.CameraTarget, _cloudMat, 2);
+                    _shadowCmd.Clear();
                 }
             }
         }
@@ -478,7 +505,7 @@ namespace RaftAAALighting
             RenderTextureFormat fmt = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.R8)
                 ? RenderTextureFormat.R8
                 : RenderTextureFormat.RHalf;
-            _cloudShadowMapRT = new RenderTexture(256, 256, 0, fmt, RenderTextureReadWrite.Linear);
+            _cloudShadowMapRT = new RenderTexture(384, 384, 0, fmt, RenderTextureReadWrite.Linear);
             _cloudShadowMapRT.name = "RaftAAA_CloudShadowMap2D";
             _cloudShadowMapRT.filterMode = FilterMode.Bilinear;
             _cloudShadowMapRT.wrapMode = TextureWrapMode.Clamp;
@@ -641,9 +668,10 @@ namespace RaftAAALighting
                                      + TileableValueFBM(fx, fy, fz, 8, baseSeed + 503) * 0.28f
                                      + TileableValueFBM(fx, fy, fz, 16, baseSeed + 1009) * 0.14f;
 
-                        // Perlin-Worley remap (gives crisp rounded cumulus lobes with wispy outer tendrils)
-                        float pw = Mathf.Clamp01(Remap(perlin, 1f - w4, 1f, 0f, 1f));
-                        pw = Mathf.Clamp01(Mathf.Lerp(w4, pw, 0.55f));
+                        // Shape Worley lobes into plumper rounded cotton-candy puffs before Perlin-Worley remap
+                        float w4Plump = Mathf.SmoothStep(0.06f, 0.94f, w4);
+                        float pw = Mathf.Clamp01(Remap(perlin, 1f - w4Plump, 1f, 0f, 1f));
+                        pw = Mathf.Clamp01(Mathf.Lerp(w4Plump, pw, 0.50f));
 
                         pixels[idx++] = new Color32(
                             (byte)Mathf.Clamp(Mathf.RoundToInt(pw * 255f), 0, 255),

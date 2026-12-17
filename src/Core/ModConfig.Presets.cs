@@ -33,6 +33,7 @@ namespace RaftAAALighting
                     FixHazySun.Value = false;
                     EnableVolumetricClouds.Value = false;
                     EnableCloudShadows.Value = false;
+                    EnableCloudGodRays.Value = false;
                     EnableVanillaEngineTurbo.Value = true;
                     VanillaWaterTurbo.Value = true;
                     VanillaCameraLayerCulling.Value = true;
@@ -126,6 +127,8 @@ namespace RaftAAALighting
                     EnableCloudShadows.Value = true;
                     UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.76f;
+                    EnableCloudGodRays.Value = true;
+                    CloudGodRayIntensity.Value = 0.80f;
                     EnableVanillaEngineTurbo.Value = true;
                     VanillaWaterTurbo.Value = true;
                     VanillaCameraLayerCulling.Value = true;
@@ -214,6 +217,8 @@ namespace RaftAAALighting
                     EnableCloudShadows.Value = true;
                     UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.72f;
+                    EnableCloudGodRays.Value = true;
+                    CloudGodRayIntensity.Value = 0.70f;
                     EnableVanillaEngineTurbo.Value = true;
                     EnableAdaptive144HzGovernor.Value = true;
                     break;
@@ -296,6 +301,8 @@ namespace RaftAAALighting
                     EnableCloudShadows.Value = true;
                     UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.78f;
+                    EnableCloudGodRays.Value = true;
+                    CloudGodRayIntensity.Value = 0.85f;
                     EnableVanillaEngineTurbo.Value = true;
                     EnableAdaptive144HzGovernor.Value = true;
                     break;
@@ -378,6 +385,8 @@ namespace RaftAAALighting
                     EnableCloudShadows.Value = true;
                     UseFast2DCloudShadowMap.Value = true;
                     CloudShadowStrength.Value = 0.85f;
+                    EnableCloudGodRays.Value = true;
+                    CloudGodRayIntensity.Value = 1.00f;
                     EnableVanillaEngineTurbo.Value = true;
                     EnableAdaptive144HzGovernor.Value = false;
                     break;

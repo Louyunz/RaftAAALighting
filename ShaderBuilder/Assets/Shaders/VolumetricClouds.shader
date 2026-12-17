@@ -55,6 +55,8 @@ Shader "RaftAAA/VolumetricClouds"
     float4 _CloudAmbientBottom; // rgb = linear ground/ocean bounce ambient, w = thunderFlash (0..1)
     float4 _CloudHorizonColor;  // rgb = linear horizon fog/sky color, w = fogFactor (0..1)
     float4 _CloudShadowParams;  // x = shadowStrength (0..1), y = maxShadowDist (m), z = oceanShadowBoost, w = unused
+    // x = godRayIntensity (0..2), y = maxGodRayDist (m), z = sunScatterBoost, w = shadowScale
+    float4 _CloudGodRayParams;
 
     struct v2f
     {
@@ -151,118 +153,158 @@ Shader "RaftAAA/VolumetricClouds"
 
     float DualPhase(float cosTheta, float silverMul, float stormDark)
     {
-        float forwardAtten = saturate(1.0 - stormDark * 0.94);
-        float forward = HG(cosTheta, 0.72) * (0.55 + 0.45 * silverMul) * forwardAtten;
-        float wide    = HG(cosTheta, 0.20) * lerp(0.45, 0.24, stormDark);
-        float back    = HG(cosTheta, -0.25) * 0.26;
-        float iso     = 0.095 * lerp(0.55, 0.85, stormDark);
+        float forwardAtten = saturate(1.0 - stormDark * 0.92);
+        float forward = HG(cosTheta, 0.74) * (0.58 + 0.48 * silverMul) * forwardAtten;
+        float wide    = HG(cosTheta, 0.24) * lerp(0.48, 0.22, stormDark);
+        float back    = HG(cosTheta, -0.28) * 0.28;
+        float iso     = 0.095 * lerp(0.50, 0.82, stormDark);
         return max(forward, wide) + back + iso;
     }
 
-    // Multi-type vertical morphology:
-    // cloudType ~ 0.0 -> Stratus / Stratocumulus (low flat wide sheets)
-    // cloudType ~ 0.5 -> Fair-weather Cumulus (flat bottom, puffy cotton cauliflower tops)
-    // cloudType ~ 1.0 -> Towering Cumulus / Cumulonimbus (tall billowing storm towers + anvil top)
-    float HeightGradientForType(float h, float cloudType)
+    // Clump-driven 3D dome vertical morphology:
+    // - Stratus (~0.0): soft low-mid misty blanket
+    // - Fair-weather Cumulus (~0.5): flat condensation base + tall rounded cotton-candy dome whose top rises with clumpCore!
+    // - Cumulonimbus / Rain Storm (~1.0): low brooding undulating base + towering convective mass + spreading anvil crown
+    float HeightGradientForType(float h, float cloudType, float clumpCore)
     {
-        float stratus = smoothstep(0.0, 0.09, h) * (1.0 - smoothstep(0.24, 0.46, h));
-        float cumulus = smoothstep(0.0, 0.10, h) * (1.0 - smoothstep(0.42, 0.78, h));
-        float anvil   = smoothstep(0.0, 0.07, h) * (1.0 - smoothstep(0.75, 0.98, h));
-        anvil += smoothstep(0.66, 0.82, h) * (1.0 - smoothstep(0.86, 0.98, h)) * 0.25;
+        float stratus = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.24, 0.48, h));
+
+        // Cotton-candy cumulus dome: edges taper off low (~0.40), core puffs billow tall up to ~0.92!
+        float domeStart = lerp(0.18, 0.50, clumpCore);
+        float domeTop   = lerp(0.42, 0.92, clumpCore);
+        float cumulus   = smoothstep(0.0, 0.085, h) * (1.0 - smoothstep(domeStart, domeTop, h));
+        // Gentle plump crown fullness on mid-upper dome so cumulus clumps read as rounded cotton balls
+        cumulus *= (1.0 + 0.14 * smoothstep(0.18, 0.62, h) * clumpCore);
+
+        float anvil = smoothstep(0.0, 0.055, h) * (1.0 - smoothstep(0.76, 0.99, h));
+        anvil += smoothstep(0.66, 0.84, h) * (1.0 - smoothstep(0.88, 0.99, h)) * 0.28;
 
         float lowMid = lerp(stratus, cumulus, saturate(cloudType * 2.0));
-        return lerp(lowMid, anvil, saturate((cloudType - 0.5) * 2.0));
+        return saturate(lerp(lowMid, anvil, saturate((cloudType - 0.5) * 2.0)));
     }
 
-    // Aperiodic domain-warped multi-scale cloud density (zero repeating clones!)
+    // Aperiodic domain-warped multi-scale cloud density:
+    // - Clear / Sunny: distinct puffy cotton-candy cumulus clumps with crisp sky gaps for Tyndall rays
+    // - Rain / Storm: thick, heavy, boiling/rolling dark cumulonimbus with churning turbulent underbelly
     float SampleCloudDensity(float3 p, float heightFrac, bool useDetail)
     {
-        float coverage = _CloudWeatherParams.x;
+        float coverage   = _CloudWeatherParams.x;
         float densityMul = _CloudWeatherParams.y;
-        float wispy = _CloudWeatherParams.z;
-        float stormDark = _CloudWeatherParams.w;
+        float wispy      = _CloudWeatherParams.z;
+        float stormDark  = _CloudWeatherParams.w;
 
-        // 1. Aperiodic macro 2D weather map (domain-warped FBM -> organic cloud clusters, clear sky gaps, varied sizes)
+        // 1. Aperiodic macro 2D weather map (domain-warped FBM -> organic cotton-candy clumps + open sunlit sky gaps)
         float2 advectedXZ = p.xz + _CloudWindTime.xy;
-        float2 wUV = advectedXZ * 0.000085;
+        float2 wUV = advectedXZ * 0.000105;
+
+        // Storms churn & swirl faster than calm fair-weather clouds
+        float warpAnim = _CloudWindTime.z * lerp(0.006, 0.042, stormDark);
         float2 warp = float2(
-            Noise2D(wUV * 1.35 + float2(7.1, 13.4)) - 0.5,
-            Noise2D(wUV * 1.35 + float2(43.2, 19.7)) - 0.5
+            Noise2D(wUV * 1.40 + float2(7.1 + warpAnim, 13.4 - warpAnim * 0.7)) - 0.5,
+            Noise2D(wUV * 1.40 + float2(43.2 - warpAnim * 0.8, 19.7 + warpAnim)) - 0.5
         );
-        float2 warpedUV = wUV + warp * 0.65;
+        float2 warpedUV = wUV + warp * lerp(0.62, 0.98, stormDark);
 
-        // Multi-scale cluster coverage: mixes big majestic cloud banks + small scattered puffs
-        float bigBanks = Noise2D(warpedUV * 0.58);
-        float midBanks = Noise2D(mul(float2x2(0.80, -0.60, 0.60, 0.80), warpedUV * 1.37) + float2(11.2, 27.9));
-        float smallPuffs = Noise2D(mul(float2x2(0.54, 0.84, -0.84, 0.54), warpedUV * 2.91) + float2(5.4, 9.1));
-        float macroCov = bigBanks * 0.52 + midBanks * 0.33 + smallPuffs * 0.15;
+        // Multi-scale cluster coverage: mixes bold cotton-candy cumulus clumps + smaller scattered puffs
+        float bigBanks   = Noise2D(warpedUV * 0.68);
+        float midBanks   = Noise2D(mul(float2x2(0.80, -0.60, 0.60, 0.80), warpedUV * 1.52) + float2(11.2, 27.9));
+        float smallPuffs = Noise2D(mul(float2x2(0.54, 0.84, -0.84, 0.54), warpedUV * 3.15) + float2(5.4, 9.1));
+        float macroRaw   = bigBanks * 0.48 + midBanks * 0.34 + smallPuffs * 0.18;
 
-        // Spatially varying cloud type across the sky (so Stratus, Cumulus, and Towering Cumulus coexist!)
-        float typeField = Noise2D(warpedUV * 0.45 + float2(61.7, 23.1)) * 0.65
-                        + Noise2D(warpedUV * 1.15 + float2(14.9, 82.3)) * 0.35;
-        float cloudType = saturate(_CloudTypeParams.x + (typeField - 0.5) * 0.85);
+        // Sharpen clump contrast in clear/fair weather so clouds form distinct chunky cotton-candy clumps
+        // separated by open blue sky (instead of a thin, uniform pancake veil)
+        float clearSharpness = saturate(1.0 - stormDark * 1.25) * (1.0 - smoothstep(0.65, 0.92, coverage));
+        float macroCov = lerp(macroRaw, smoothstep(0.24, 0.78, macroRaw), clearSharpness * 0.78);
 
-        float heightGrad = HeightGradientForType(heightFrac, cloudType);
-        if (heightGrad <= 0.001) return 0.0;
-
-        // Smooth local coverage threshold (huge organic patches in clear weather, full blanket in Rain/Fog)
-        float covSpread = lerp(0.72, 0.14, saturate(coverage * 1.18 - 0.15));
-        float localCov = saturate(coverage * 1.14 + (macroCov - 0.50) * covSpread);
+        // Smooth local coverage threshold (distinct puffy islands in clear sky, heavy full blanket in Rain/Storm)
+        float covSpread = lerp(0.88, 0.16, saturate(coverage * 1.15 - 0.12));
+        float localCov = saturate(coverage * 1.10 + (macroCov - 0.50) * covSpread);
         if (localCov <= 0.02) return 0.0;
 
-        // 2. Aperiodic Dual-Octave Rotated 3D Perlin-Worley Lookup (eliminates ALL 3D texture tiling!)
-        float2 shear = float2(cos(_CloudTypeParams.w), sin(_CloudTypeParams.w)) * (heightFrac * 260.0);
-        float2 worldXZ = advectedXZ + shear + warp * 1400.0;
+        // Clump core strength drives how tall each cumulus dome billows upward
+        float clumpCore = saturate(Remap(localCov, 0.12, 0.82, 0.0, 1.0));
 
-        // Octave A: primary billow shape
+        // Spatially varying cloud type across the sky (coexisting cumulus puffs & towering turrets)
+        float typeField = Noise2D(warpedUV * 0.52 + float2(61.7, 23.1)) * 0.65
+                        + Noise2D(warpedUV * 1.25 + float2(14.9, 82.3)) * 0.35;
+        float cloudType = saturate(_CloudTypeParams.x + (typeField - 0.5) * 0.75);
+
+        float heightGrad = HeightGradientForType(heightFrac, cloudType, clumpCore);
+        if (heightGrad <= 0.001) return 0.0;
+
+        // 2. Aperiodic Dual-Octave Rotated 3D Perlin-Worley Lookup (plump 3D aspect ratio + storm rolling convection!)
+        float2 windDirVec = float2(cos(_CloudTypeParams.w), sin(_CloudTypeParams.w));
+        float2 shear = windDirVec * (heightFrac * lerp(240.0, 560.0, stormDark));
+
+        // Convective rolling motion: subtle gentle drift in clear sky, visibly boiling/rolling billows in rainstorms!
+        float rollTime = _CloudWindTime.z * lerp(0.010, 0.056, stormDark);
+        float2 stormRollXZ = float2(
+            sin(rollTime * 1.35 + heightFrac * 3.4 + macroRaw * 4.0),
+            cos(rollTime * 1.10 - heightFrac * 2.8 + bigBanks * 4.0)
+        ) * (stormDark * 420.0);
+
+        float2 worldXZ = advectedXZ + shear + warp * lerp(1100.0, 1650.0, stormDark) + stormRollXZ;
+
+        // Octave A: plump primary cumulus/storm billow shape (higher XZ & Y freq -> spherical cotton lobes, never flat!)
         float3 uvwA = float3(
-            worldXZ.x * 0.000145,
-            heightFrac * 0.62 + _CloudWindTime.z * 0.010,
-            worldXZ.y * 0.000145
+            worldXZ.x * 0.000215,
+            heightFrac * 0.92 - rollTime * (0.55 + stormDark * 0.95),
+            worldXZ.y * 0.000215
         );
-        // Octave B: rotated 37 deg + irrational scale 0.61x (never repeats in sync with Octave A!)
+        // Octave B: rotated 37 deg + irrational scale 0.61x (zero tiling repetition!)
         float2 rotXZ = mul(float2x2(0.7986, -0.6018, 0.6018, 0.7986), worldXZ);
         float3 uvwB = float3(
-            rotXZ.x * 0.000089 + 0.37,
-            heightFrac * 0.45 - _CloudWindTime.z * 0.007,
-            rotXZ.y * 0.000089 + 0.71
+            rotXZ.x * 0.000132 + 0.37,
+            heightFrac * 0.66 + rollTime * (0.40 + stormDark * 0.75),
+            rotXZ.y * 0.000132 + 0.71
         );
 
         float4 sA = tex3Dlod(_CloudShapeTex, float4(uvwA, 0));
         float4 sB = tex3Dlod(_CloudShapeTex, float4(uvwB, 0));
 
         float fbmA = sA.g * 0.625 + sA.b * 0.25 + sA.a * 0.125;
-        float baseA = Remap(sA.r, -(1.0 - fbmA) * 0.42, 1.0, 0.0, 1.0);
-        float baseB = Remap(sB.r, -(1.0 - sB.g) * 0.35, 1.0, 0.0, 1.0);
+        float baseA = Remap(sA.r, -(1.0 - fbmA) * 0.48, 1.0, 0.0, 1.0);
+        float baseB = Remap(sB.r, -(1.0 - sB.g) * 0.38, 1.0, 0.0, 1.0);
 
-        // Combine rotated 3D octaves -> every single cloud has a unique, organic 3D silhouette!
-        float baseCloud = saturate(baseA * 0.64 + baseB * 0.36) * heightGrad;
+        // Combine rotated 3D octaves -> lush, rounded, unique 3D billow silhouettes
+        float baseCloud = saturate(baseA * 0.62 + baseB * 0.38) * heightGrad;
+
+        // In heavy storms, add churning undulating underbelly billows (mammatus-like rolling dark lobes at low altitude)
+        if (stormDark > 0.15 && heightFrac < 0.36)
+        {
+            float bellyMask = (1.0 - smoothstep(0.04, 0.36, heightFrac)) * stormDark;
+            float bellyBillow = saturate(sA.g * 0.65 + sB.g * 0.35);
+            baseCloud = saturate(baseCloud + (bellyBillow - 0.38) * 0.30 * bellyMask);
+        }
+
         float cloudWithCov = saturate(Remap(baseCloud, 1.0 - localCov, 1.0, 0.0, 1.0));
         if (cloudWithCov <= 0.001) return 0.0;
 
-        // 3. High-frequency rotated 3D Worley detail erosion for crisp cauliflower cumulus puffs
+        // 3. High-frequency rotated 3D Worley cauliflower erosion for crisp fluffy cotton-candy puffs
         if (useDetail && _CloudQualityParams.z > 0.01)
         {
             float2 detXZ = mul(float2x2(0.6018, 0.7986, -0.7986, 0.6018), worldXZ);
             float3 detailUVW = float3(
-                detXZ.x * 0.00058 + _CloudWindTime.z * 0.018,
-                heightFrac * 1.9 - _CloudWindTime.z * 0.014,
-                detXZ.y * 0.00058 + _CloudWindTime.z * 0.015
+                detXZ.x * 0.00072 + _CloudWindTime.z * lerp(0.016, 0.048, stormDark),
+                heightFrac * 2.25 - _CloudWindTime.z * lerp(0.014, 0.052, stormDark),
+                detXZ.y * 0.00072 + _CloudWindTime.z * lerp(0.014, 0.044, stormDark)
             );
             float4 detailSample = tex3Dlod(_CloudShapeTex, float4(detailUVW, 0));
             float detailFBM = detailSample.g * 0.625 + detailSample.b * 0.25 + detailSample.a * 0.125;
-            float detailMod = lerp(detailFBM, 1.0 - detailFBM, saturate(heightFrac * (1.45 - wispy * 0.50)));
-            float erodeStrength = lerp(0.42, 0.24, stormDark) * _CloudQualityParams.z;
-            float erode = detailMod * erodeStrength * (1.0 - cloudWithCov * 0.45);
+
+            // Invert Worley FBM toward upper dome so rounded puffy lobes protrude outward like cotton candy!
+            float detailMod = lerp(detailFBM, 1.0 - detailFBM, saturate(heightFrac * (1.60 - wispy * 0.45)));
+            float erodeStrength = lerp(0.46, 0.28, stormDark) * _CloudQualityParams.z;
+            float erode = detailMod * erodeStrength * (1.0 - cloudWithCov * 0.40);
             cloudWithCov = saturate(Remap(cloudWithCov, erode, 1.0, 0.0, 1.0));
         }
 
-        // Crisp cumulus density + heavy opaque storm density
-        float stormBoost = lerp(1.15, 1.75, stormDark);
-        return cloudWithCov * densityMul * stormBoost * lerp(0.78, 1.35, heightFrac);
+        // Crisp opaque cotton-candy cumulus cores + dense brooding storm mass
+        float stormBoost = lerp(1.22, 1.95, stormDark);
+        return cloudWithCov * densityMul * stormBoost * lerp(0.82, 1.42, heightFrac);
     }
 
-    // High-altitude crisp white wispy Cirrus + dappled Altocumulus on flat high plane (~5400m)
+    // High-altitude crisp white wispy Cirrus + dappled Altocumulus on flat high plane (~5800m)
     half4 SampleHighAltitudeClouds(float3 ro, float3 rd, float3 rdFlat, float3 lightDir, float3 directCol, float3 ambTop, float3 horizonCol)
     {
         float cirrusAmt = _CloudTypeParams.y;
@@ -270,7 +312,7 @@ Shader "RaftAAA/VolumetricClouds"
         if (cirrusAmt + altoAmt <= 0.01 || rd.y <= 0.015)
             return half4(0.0, 0.0, 0.0, 1.0);
 
-        float tHigh = (5400.0 - ro.y) / max(rdFlat.y, 0.035);
+        float tHigh = (5800.0 - ro.y) / max(rdFlat.y, 0.035);
         if (tHigh <= 0.0 || tHigh > 160000.0)
             return half4(0.0, 0.0, 0.0, 1.0);
 
@@ -294,7 +336,7 @@ Shader "RaftAAA/VolumetricClouds"
             float fiber = FBM2D(cUV * float2(1.4, 3.6) + float2(warp * 1.6, -warp * 0.75));
             float fineFiber = Noise2D(cUV * float2(3.2, 9.5) + warp * 2.2);
             float cirrusMask = smoothstep(0.50, 0.82, fiber * 0.75 + fineFiber * 0.25) * macroPatch * cirrusAmt;
-            density += cirrusMask * 0.40;
+            density += cirrusMask * 0.38;
         }
 
         // 2. High Altocumulus dappled mackerel-sky cloudlets
@@ -304,7 +346,7 @@ Shader "RaftAAA/VolumetricClouds"
             float patchMask = smoothstep(0.45, 0.74, Noise2D(aUV * 0.19 + float2(11.3, 5.7)));
             float ripples = FBM2D(aUV * 2.2);
             float altoMask = smoothstep(0.50, 0.78, ripples) * patchMask * altoAmt;
-            density += altoMask * 0.42;
+            density += altoMask * 0.38;
         }
 
         if (density <= 0.002)
@@ -323,11 +365,12 @@ Shader "RaftAAA/VolumetricClouds"
         return half4(col * alpha, 1.0 - alpha);
     }
 
-    // Light march toward sun/moon for 3D self-shadowing (exponential step progression -> 4 steps match 6 linear steps!)
+    // Light march toward sun/moon for 3D self-shadowing with 3-octave multi-scattering approximation
+    // (sculpts crisp sunlit cotton-candy crowns, soft creamy mid-tones, and deep brooding storm bellies!)
     float LightMarch(float3 pos, float3 lightDir, float altMin, float altMax, float invThickness)
     {
         int steps = min((int)_CloudQualityParams.y, 4);
-        float stepSize = (altMax - altMin) * 0.165;
+        float stepSize = (altMax - altMin) * 0.145;
         float opticalDepth = 0.0;
         float3 p = pos;
 
@@ -339,14 +382,16 @@ Shader "RaftAAA/VolumetricClouds"
             p += lightDir * curStep;
             float hFrac = (p.y - altMin) * invThickness;
             if (hFrac >= 1.0 || hFrac <= 0.0) break;
-            opticalDepth += SampleCloudDensity(p, hFrac, false) * curStep * 0.0024;
+            opticalDepth += SampleCloudDensity(p, hFrac, false) * curStep * 0.0029;
         }
 
-        // Dual-octave multi-scattering (keeps sunlit cumulus bright white while sculpting deep shadows!)
+        // 3-octave multi-scattering (Frostbite/Nubis energy-conserving approximation)
         float stormDark = _CloudWeatherParams.w;
-        float primary = exp(-opticalDepth * lerp(1.15, 2.35, stormDark));
-        float secondary = exp(-opticalDepth * 0.26) * lerp(0.62, 0.22, stormDark);
-        return max(primary, secondary);
+        float ext0 = lerp(1.35, 2.60, stormDark);
+        float oct0 = exp(-opticalDepth * ext0);
+        float oct1 = exp(-opticalDepth * ext0 * 0.34) * lerp(0.46, 0.22, stormDark);
+        float oct2 = exp(-opticalDepth * ext0 * 0.11) * lerp(0.20, 0.06, stormDark);
+        return saturate(oct0 * 0.62 + oct1 * 0.46 + oct2 * 0.32);
     }
 
     half4 fragRaymarch(v2f i) : SV_Target
@@ -390,9 +435,6 @@ Shader "RaftAAA/VolumetricClouds"
             tEnd   = min((altMax - ro.y) / rdFlat.y, maxDist);
         }
 
-        // NOTE: Do NOT early-out/punch transparent (0,0,0,1) holes for foreground raft/island geometry in low-res/quarter-res raymarch!
-        // Punching foreground holes into the 1/4-res checkerboard RT leaks bright sky color (transmittance=1) via bilinear filtering
-        // and temporal neighborhood clamping, creating wide glowing halos around railings/roofs against dark storm clouds.
         // Pass 1 (fragComposite) performs exact full-resolution per-pixel depth masking for razor-sharp silhouettes.
         bool occludedByScene = false;
 
@@ -414,7 +456,7 @@ Shader "RaftAAA/VolumetricClouds"
         if (tEnd > tStart + 1.0)
         {
             int numSteps = (int)_CloudQualityParams.x;
-            float marchLen = min(tEnd - tStart, lerp(18000.0, 32000.0, saturate(1.0 - rd.y * 5.0)));
+            float marchLen = min(tEnd - tStart, lerp(20000.0, 34000.0, saturate(1.0 - rd.y * 5.0)));
             float stepSize = marchLen / max((float)numSteps, 1.0);
 
             // Temporal interleaved gradient noise jitter
@@ -422,12 +464,11 @@ Shader "RaftAAA/VolumetricClouds"
             float jitter = IGN(pixelPos, _CloudWindTime.w);
             float t = tStart + jitter * stepSize;
 
-            // Strong crisp cumulus opacity + 100% opaque rain/storm extinction
-            float extCoeff = lerp(0.0046, 0.0105, stormDark);
+            // Plump cotton-candy cumulus extinction + thick opaque rolling storm extinction
+            float extCoeff = lerp(0.0052, 0.0115, stormDark);
             float tLimit = tStart + marchLen;
 
-            // Empty-space skipping (Horizon Zero Dawn style): march 2x coarse steps without 3D detail erosion in clear sky,
-            // then step back into fine detail march upon hitting cloud bounds -> ~40% less ALU & 3D texture bandwidth!
+            // Empty-space skipping (Horizon Zero Dawn style)
             bool inCloud = false;
             int zeroCount = 0;
 
@@ -459,16 +500,17 @@ Shader "RaftAAA/VolumetricClouds"
                     zeroCount = 0;
                     float lightEnergy = LightMarch(p, lightDir, altMin, altMax, invThickness);
 
-                    // Beer-Powder edge brightening (gives crisp luminous cumulus rims)
-                    float powder = 1.0 - exp(-dens * stepSize * 0.0085);
-                    float powderMix = lerp(1.0, 0.55 + 0.75 * powder, saturate(cosTheta * 0.5 + 0.5) * (1.0 - stormDark * 0.75));
+                    // Beer-Powder sugar edge brightening (gives fluffy cotton-candy tufts luminous rims)
+                    float powder = 1.0 - exp(-dens * stepSize * 0.0115);
+                    float powderMix = lerp(1.0, 0.52 + 0.85 * powder, saturate(cosTheta * 0.5 + 0.5) * (1.0 - stormDark * 0.78));
 
-                    // Direct sunlight scattering + clean sky/ocean ambient
-                    float3 directScatter = directCol * lightEnergy * phase * powderMix * lerp(2.85, 1.20, stormDark);
-                    float3 ambient = lerp(ambBot * lerp(0.95, 0.36, stormDark), ambTop * lerp(1.15, 0.85, stormDark), saturate(hFrac * 0.80 + 0.18));
+                    // Direct sunlight scattering + height/density self-ambient-occlusion for deep 3D puff relief
+                    float3 directScatter = directCol * lightEnergy * phase * powderMix * lerp(3.15, 1.18, stormDark);
+                    float cloudAO = lerp(0.56, 1.0, saturate(hFrac * 1.15 + 0.12)) * lerp(1.0, 0.72, saturate(dens * 0.42));
+                    float3 ambient = lerp(ambBot * lerp(0.88, 0.24, stormDark), ambTop * lerp(1.18, 0.78, stormDark), saturate(hFrac * 0.82 + 0.15)) * cloudAO;
 
                     // Internal lightning flash illumination during Raft thunderstorms!
-                    float3 lightningGlow = float3(0.74, 0.86, 1.08) * (thunder * 3.2 * (1.0 - hFrac * 0.45));
+                    float3 lightningGlow = float3(0.74, 0.86, 1.08) * (thunder * 3.4 * (1.0 - hFrac * 0.45));
 
                     float3 sampleCol = directScatter + ambient + lightningGlow;
 
@@ -548,7 +590,7 @@ Shader "RaftAAA/VolumetricClouds"
         return res;
     }
 
-    // Pass 4 helper: Bake 256x256 2D projected cloud shadow map around camera (63x fewer pixels than 2K fullscreen!)
+    // Pass 4 helper: Bake 2D projected cloud shadow map around camera (shared by Cloud Shadows & Volumetric Tyndall God-Rays!)
     half4 fragBakeCloudShadowMap(v2f i) : SV_Target
     {
         float halfExtent = 1.0 / max(_CloudShadowMapBounds.z, 1e-6);
@@ -558,26 +600,26 @@ Shader "RaftAAA/VolumetricClouds"
         float sunY = max(lightDir.y, 0.22);
         float altMin = _CloudLayerParams.x;
         float altMax = _CloudLayerParams.y;
-        float altLow  = lerp(altMin, altMax, 0.25);
+        float altLow  = lerp(altMin, altMax, 0.22);
         float altHigh = lerp(altMin, altMax, 0.55);
 
-        float shadowScale = 4.2;
+        float shadowScale = max(_CloudGodRayParams.w, 1.0);
         float3 scaledHit = float3(worldXZ.x * shadowScale, 0.0, worldXZ.y * shadowScale);
         float3 pLow  = scaledHit + lightDir * (altLow  / sunY);
         float3 pHigh = scaledHit + lightDir * (altHigh / sunY);
 
-        float dLow  = SampleCloudDensity(pLow,  0.25, false);
+        float dLow  = SampleCloudDensity(pLow,  0.22, false);
         float dHigh = SampleCloudDensity(pHigh, 0.55, false);
         float cloudDens = dLow * 0.62 + dHigh * 0.38;
 
-        float rawShadow = 1.0 - exp(-cloudDens * 6.8);
-        float shapedShadow = smoothstep(0.06, 0.72, rawShadow);
+        float rawShadow = 1.0 - exp(-cloudDens * 7.2);
+        float shapedShadow = smoothstep(0.05, 0.66, rawShadow);
         return half4(shapedShadow.xxx, 1.0h);
     }
 
     // Pass 2: Volumetric Cloud Shadows projected onto flat ocean surface (y=0) & opaque terrain/raft
     // Uses Blend DstColor Zero (multiplicative) at CameraEvent.AfterForwardAlpha
-    // Fast path: 1x 2D bilinear fetch from 256x256 _CloudShadowMapTex (saves ~0.50ms at 2K!)
+    // Fast path: 1x 2D bilinear fetch from _CloudShadowMapTex (saves ~0.50ms at 2K!)
     half4 fragCloudShadows(v2f i) : SV_Target
     {
         float strength = _CloudShadowParams.x;
@@ -649,22 +691,22 @@ Shader "RaftAAA/VolumetricClouds"
             float sunY = max(lightDir.y, 0.22);
             float altMin = _CloudLayerParams.x;
             float altMax = _CloudLayerParams.y;
-            float altLow  = lerp(altMin, altMax, 0.25);
+            float altLow  = lerp(altMin, altMax, 0.22);
             float altHigh = lerp(altMin, altMax, 0.55);
 
-            float shadowScale = 4.2;
+            float shadowScale = max(_CloudGodRayParams.w, 1.0);
             float3 scaledHit = float3(hitPos.x * shadowScale, hitPos.y, hitPos.z * shadowScale);
             float3 pLow  = scaledHit + lightDir * ((altLow  - hitPos.y) / sunY);
             float3 pHigh = scaledHit + lightDir * ((altHigh - hitPos.y) / sunY);
 
-            float dLow  = SampleCloudDensity(pLow,  0.25, false);
+            float dLow  = SampleCloudDensity(pLow,  0.22, false);
             float dHigh = SampleCloudDensity(pHigh, 0.55, false);
             float cloudDens = dLow * 0.62 + dHigh * 0.38;
             if (cloudDens <= 0.003)
                 discard;
 
-            float rawShadow = 1.0 - exp(-cloudDens * 6.8);
-            shapedShadow = smoothstep(0.06, 0.72, rawShadow);
+            float rawShadow = 1.0 - exp(-cloudDens * 7.2);
+            shapedShadow = smoothstep(0.05, 0.66, rawShadow);
         }
 
         // Distance fade so distant horizon blends cleanly with atmospheric fog
@@ -716,7 +758,6 @@ Shader "RaftAAA/VolumetricClouds"
         half4 hist = tex2D(_CloudHistoryTex, prevUV);
 
         // 5-tap cross neighborhood clamp against current frame's quarter-res cloud field
-        // Eliminates ghosting during fast weather transitions / lightning flashes while preserving crisp edges.
         float2 qTexel = _CloudQuarterTex_TexelSize.xy;
         half4 nL = tex2D(_CloudQuarterTex, qUV + float2(-qTexel.x, 0.0));
         half4 nR = tex2D(_CloudQuarterTex, qUV + float2( qTexel.x, 0.0));
@@ -730,6 +771,172 @@ Shader "RaftAAA/VolumetricClouds"
 
         // Gentle 4% blend toward current frame so gradual wind & lighting changes never lag
         return lerp(hist, freshBilinear, 0.04h);
+    }
+
+    // Pass 5: World-Space Volumetric Tyndall Effect / Crepuscular Rays (half-res)
+    // Raymarches the sunlit air volume between the ocean surface (y=0) and the volumetric cloud base using
+    // the real-time projected _CloudShadowMapTex. Because sunlight rays are parallel, every 3D air sample projects
+    // straight along _CloudLightDir to the exact cloud gap on the ocean — creating true 3D volumetric sunbeams
+    // that work even when the sun is off-screen and align 100% with sunlit ocean pools!
+    half4 fragGodRays(v2f i) : SV_Target
+    {
+        float intensity = _CloudGodRayParams.x;
+        if (intensity <= 0.005 || _CloudShadowMapBounds.w < 0.5)
+            return half4(0.0, 0.0, 0.0, 0.0);
+
+        float3 ro = _CloudCamPos.xyz;
+        if (ro.y < -0.25)
+            return half4(0.0, 0.0, 0.0, 0.0);
+
+        float sunElev     = _CloudLightDir.w;
+        float nightFactor = _CloudAmbientTop.w;
+        float stormDark   = _CloudWeatherParams.w;
+        float fogFactor   = _CloudHorizonColor.w;
+        float coverage    = _CloudWeatherParams.x;
+
+        // Visible when sun is up, clouds exist to carve distinct sunlit gaps, and not solid rainstorm/fog
+        float cloudPresence = smoothstep(0.08, 0.24, coverage) * (1.0 - smoothstep(0.86, 0.99, coverage));
+        float visibility = smoothstep(0.03, 0.16, sunElev)
+                         * (1.0 - nightFactor)
+                         * (1.0 - stormDark * 0.88)
+                         * (1.0 - fogFactor * 0.85)
+                         * cloudPresence;
+        if (visibility <= 0.005)
+            return half4(0.0, 0.0, 0.0, 0.0);
+
+        float3 rd = GetWorldRayDir(i.uv);
+        float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+        float lin01 = Linear01Depth(rawDepth);
+
+        float maxRayDist = max(_CloudGodRayParams.y, 1200.0);
+
+        // 1. Opaque geometry stop distance (raft walls, islands, masts)
+        float sceneDist = maxRayDist;
+        if (lin01 < 0.9985)
+        {
+            float eyeZ = LinearEyeDepth(rawDepth);
+            float cosView = max(dot(rd, _CloudCamForward.xyz), 0.15);
+            sceneDist = min(eyeZ / cosView, maxRayDist);
+        }
+
+        // 2. Flat ocean surface stop distance (y = 0)
+        float waterDist = maxRayDist;
+        if (ro.y > 0.01 && rd.y < -0.0008)
+        {
+            waterDist = min(-ro.y / rd.y, maxRayDist);
+        }
+
+        // 3. Cloud base stop distance for sky rays (rays only accumulate Tyndall scatter BELOW the cloud base!)
+        float altMin = _CloudLayerParams.x;
+        float cloudBaseDist = maxRayDist;
+        if (rd.y > 0.002 && ro.y < altMin)
+        {
+            cloudBaseDist = min((altMin - ro.y) / max(rd.y, 0.025), maxRayDist);
+        }
+
+        float marchEnd = min(min(sceneDist, waterDist), cloudBaseDist);
+        float marchStart = 18.0; // Never draw shafts inside raft cabins or right in front of the player's face
+        if (marchEnd <= marchStart + 4.0)
+            return half4(0.0, 0.0, 0.0, 0.0);
+
+        float3 lightDir = normalize(_CloudLightDir.xyz);
+        float sunY = max(lightDir.y, 0.18);
+        float2 sunProjXZ = lightDir.xz / sunY;
+
+        float2 pixelPos = i.pos.xy;
+        float jitter = IGN(pixelPos, _CloudWindTime.w);
+
+        const int STEPS = 16;
+        float invSteps = 1.0 / (float)STEPS;
+        float marchSpan = marchEnd - marchStart;
+
+        float accumShaft = 0.0;
+        float prevT = marchStart;
+
+        [loop]
+        for (int s = 0; s < STEPS; s++)
+        {
+            // Quadratic step distribution gives crisp near/mid ocean shafts while still reaching distant horizon beams
+            float u1 = ((float)s + 0.15 + jitter * 0.85) * invSteps;
+            float u2 = ((float)(s + 1)) * invSteps;
+            float tSample = marchStart + marchSpan * (u1 * u1 * 0.72 + u1 * 0.28);
+            float nextT   = marchStart + marchSpan * (u2 * u2 * 0.72 + u2 * 0.28);
+            float stepLen = max(nextT - prevT, 0.0);
+            prevT = nextT;
+
+            float3 p = ro + rd * tSample;
+            if (p.y < -1.0 || p.y > altMin) continue;
+
+            // Project 3D air sample straight along sun ray to y = 0 ocean shadow map plane
+            float2 projXZ = p.xz - sunProjXZ * max(p.y, 0.0);
+            float2 mapUV  = (projXZ - _CloudShadowMapBounds.xy) * _CloudShadowMapBounds.z * 0.5 + 0.5;
+
+            if (any(mapUV < 0.01) || any(mapUV > 0.99)) continue;
+
+            // Smooth border fade near shadow map edge so there is zero rectangular cutoff
+            float2 edgeDist = min(mapUV, 1.0 - mapUV);
+            float borderFade = smoothstep(0.01, 0.14, min(edgeDist.x, edgeDist.y));
+
+            float cloudShadow = tex2Dlod(_CloudShadowMapTex, float4(mapUV, 0.0, 0.0)).r;
+            // Crisp shaft mask: sunlit cloud gap = 1.0, cloud shadow trench = 0.0
+            float inSunbeam = pow(saturate(1.0 - cloudShadow * 1.15), 1.40);
+
+            // Natural marine aerosol profile: denser sea-spray mist near ocean surface so light visibly spills onto the sea!
+            float hNorm = saturate(p.y / max(altMin, 1.0));
+            float seaMistBoost = 1.0 + 0.65 * exp(-max(p.y, 0.0) / 90.0);
+            float heightFalloff = exp(-max(p.y, 0.0) / 760.0) * (1.0 - smoothstep(0.75, 1.0, hNorm));
+
+            float nearFade = smoothstep(18.0, 85.0, tSample);
+            float farExtinct = exp(-tSample * 0.00052);
+
+            accumShaft += inSunbeam * heightFalloff * seaMistBoost * borderFade * nearFade * farExtinct * (stepLen * 0.00088);
+        }
+
+        if (accumShaft <= 0.0005)
+            return half4(0.0, 0.0, 0.0, 0.0);
+
+        // Anisotropic Mie/Tyndall scattering phase:
+        // Blazingly luminous when looking toward the sun, yet still gracefully visible as diagonal shafts off-axis!
+        float cosTheta = dot(rd, lightDir);
+        float forwardLobe = HG(cosTheta, 0.72) * 0.95;
+        float midLobe     = HG(cosTheta, 0.28) * 1.35;
+        float sideFloor   = 0.11;
+        float phase = (forwardLobe + midLobe + sideFloor) * _CloudGodRayParams.z;
+
+        // Warm sunlit golden-cream tint (extra golden during sunrise/sunset)
+        float lowSunWarm = 1.0 - smoothstep(0.06, 0.42, sunElev);
+        float3 sunTint = lerp(float3(1.02, 0.98, 0.90), float3(1.25, 0.86, 0.56), lowSunWarm * 0.65);
+        float3 shaftCol = _CloudLightColor.rgb * sunTint * (accumShaft * phase * intensity * visibility * 0.26);
+
+        // Soft HDR shoulder so shafts stay silky and luminous without blowing out AgX/Bloom
+        shaftCol = shaftCol / (1.0 + shaftCol * 0.55);
+        return half4(max(shaftCol, 0.0), 1.0h);
+    }
+
+    // Pass 6: Depth-aware 4-tap smooth tent additive composite for half-res Volumetric Tyndall God-Rays
+    half4 fragGodRaysComposite(v2f i) : SV_Target
+    {
+        // Keep close foreground raft walls / first-person tools clean from half-res bilinear bleed
+        float rawDepth = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+        float lin01 = Linear01Depth(rawDepth);
+        float fgMask = 1.0;
+        if (lin01 < 0.9985)
+        {
+            float eyeZ = LinearEyeDepth(rawDepth);
+            fgMask = smoothstep(8.0, 22.0, eyeZ);
+            if (fgMask <= 0.004)
+                discard;
+        }
+
+        float2 tx = _MainTex_TexelSize.xy * 0.85;
+        half3 c0 = tex2D(_MainTex, i.uv + float2(-tx.x, -tx.y)).rgb;
+        half3 c1 = tex2D(_MainTex, i.uv + float2( tx.x, -tx.y)).rgb;
+        half3 c2 = tex2D(_MainTex, i.uv + float2(-tx.x,  tx.y)).rgb;
+        half3 c3 = tex2D(_MainTex, i.uv + float2( tx.x,  tx.y)).rgb;
+        half3 res = (c0 + c1 + c2 + c3) * (0.25h * (half)fgMask);
+        if ((res.r + res.g + res.b) < 0.0008h)
+            discard;
+        return half4(res, 1.0h);
     }
     ENDCG
 
@@ -785,7 +992,7 @@ Shader "RaftAAA/VolumetricClouds"
             ENDCG
         }
 
-        // Pass 4: 256x256 2D Cloud Shadow Map Bake (evaluated once every 2 frames -> 120x faster than fullscreen 3D cloud shadows!)
+        // Pass 4: 2D Cloud Shadow Map Bake (shared by Cloud Shadows & Volumetric Tyndall God-Rays)
         Pass
         {
             Name "VolumetricCloudShadowMapBake"
@@ -793,6 +1000,30 @@ Shader "RaftAAA/VolumetricClouds"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment fragBakeCloudShadowMap
+            #pragma target 3.5
+            ENDCG
+        }
+
+        // Pass 5: Half-res World-Space Volumetric Tyndall Crepuscular Rays (God-Rays through cloud gaps)
+        Pass
+        {
+            Name "VolumetricCloudGodRays"
+            Blend Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragGodRays
+            #pragma target 3.5
+            ENDCG
+        }
+
+        // Pass 6: Depth-aware 4-tap tent additive composite for Volumetric Tyndall God-Rays
+        Pass
+        {
+            Name "VolumetricCloudGodRaysComposite"
+            Blend One One
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragGodRaysComposite
             #pragma target 3.5
             ENDCG
         }
