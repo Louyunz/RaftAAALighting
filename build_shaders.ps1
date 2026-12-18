@@ -1,0 +1,1 @@
+& 'D:\Program Files\Unity 2021.3.21f1\Editor\Unity.exe' -batchmode -quit -projectPath "$PWD\ShaderBuilder" -executeMethod BuildAssetBundle.BuildAndVerify -logFile "$PWD\shader_build.log"

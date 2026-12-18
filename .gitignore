@@ -4,3 +4,5 @@ ShaderBuilder/*
 ShaderBuilder/Assets/*
 !ShaderBuilder/Assets/Shaders/
 !ShaderBuilder/Assets/Editor/
+*.log
+*.bundle

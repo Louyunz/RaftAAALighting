@@ -149,10 +149,11 @@ Shader "RaftAAA/VolumetricClouds"
     float DualPhase(float cosTheta, float silverMul, float stormDark)
     {
         float forwardAtten = saturate(1.0 - stormDark * 0.92);
-        float forward = HG(cosTheta, 0.74) * (0.58 + 0.48 * silverMul) * forwardAtten;
-        float wide    = HG(cosTheta, 0.24) * lerp(0.48, 0.22, stormDark);
-        float back    = HG(cosTheta, -0.28) * 0.28;
-        float iso     = 0.095 * lerp(0.50, 0.82, stormDark);
+        // Clamp forward HG peak so clouds near the sun show crisp silver lining without nuclear whiteout/Bloom
+        float forward = min(HG(cosTheta, 0.62), 0.76) * (0.36 + 0.26 * silverMul) * forwardAtten;
+        float wide    = HG(cosTheta, 0.22) * lerp(0.38, 0.20, stormDark);
+        float back    = HG(cosTheta, -0.26) * 0.24;
+        float iso     = 0.090 * lerp(0.50, 0.82, stormDark);
         return max(forward, wide) + back + iso;
     }
 
@@ -394,7 +395,9 @@ Shader "RaftAAA/VolumetricClouds"
         float2 sampleUV = i.uv;
         if (_CloudReprojParams.w > 0.5)
         {
-            float2 qCoord = floor(i.pos.xy);
+            // Derive block coordinate from platform-consistent i.uv (NOT i.pos.xy, which is Y-flipped on DX11!)
+            float2 qSize = _CloudHalfResSize.xy * 0.25;
+            float2 qCoord = floor(i.uv * qSize);
             float2 targetHalfCoord = qCoord * 4.0 + _CloudReprojParams.xy + 0.5;
             sampleUV = saturate(targetHalfCoord * _CloudHalfResSize.zw);
         }
@@ -448,15 +451,18 @@ Shader "RaftAAA/VolumetricClouds"
         if (tEnd > tStart + 1.0)
         {
             int numSteps = (int)_CloudQualityParams.x;
-            float marchLen = min(tEnd - tStart, lerp(18000.0, 32000.0, saturate(1.0 - rd.y * 5.0)));
+            float marchLen = min(tEnd - tStart, lerp(14500.0, 22000.0, saturate(1.0 - rd.y * 5.0)));
             float stepSize = marchLen / max((float)numSteps, 1.0);
 
-            float2 pixelPos = i.uv * _ScreenParams.xy;
+            float2 pixelPos = (_CloudReprojParams.w > 0.5)
+                ? floor(sampleUV * _CloudHalfResSize.xy)
+                : floor(i.uv * _ScreenParams.xy);
             float jitter = IGN(pixelPos, _CloudWindTime.w);
-            float t = tStart + jitter * stepSize;
+            float t = tStart + jitter * stepSize * 0.85;
 
-            // Higher crisp extinction gives dense, solid, sculpted cotton-candy puffs instead of blurry fog balls!
-            float extCoeff = lerp(0.0110, 0.0195, stormDark);
+            // Crisp cumulus extinction overhead, slightly softer near low horizon where stepSize is larger (prevents dusk/night stipple!)
+            float horizonSoft = lerp(0.66, 1.0, smoothstep(0.02, 0.16, rd.y));
+            float extCoeff = lerp(0.0105, 0.0185, stormDark) * horizonSoft;
             float tLimit = tStart + marchLen;
 
             bool inCloud = false;
@@ -477,10 +483,10 @@ Shader "RaftAAA/VolumetricClouds"
                     {
                         inCloud = true;
                         zeroCount = 0;
-                        t = max(tStart, t - stepSize);
+                        t = max(tStart, t - stepSize * 1.45);
                         continue;
                     }
-                    t += stepSize * 1.85;
+                    t += stepSize * 1.45;
                     continue;
                 }
 
@@ -491,10 +497,10 @@ Shader "RaftAAA/VolumetricClouds"
                     float lightEnergy = LightMarch(p, lightDir, altMin, altMax, invThickness);
 
                     // Beer-Powder sugar edge brightening
-                    float powder = 1.0 - exp(-dens * stepSize * 0.014);
-                    float powderMix = lerp(1.0, 0.52 + 0.85 * powder, saturate(cosTheta * 0.5 + 0.5) * (1.0 - stormDark * 0.78));
+                    float powder = 1.0 - exp(-dens * stepSize * 0.012);
+                    float powderMix = lerp(1.0, 0.58 + 0.62 * powder, saturate(cosTheta * 0.5 + 0.5) * (1.0 - stormDark * 0.78));
 
-                    float3 directScatter = directCol * lightEnergy * phase * powderMix * lerp(3.25, 1.18, stormDark);
+                    float3 directScatter = directCol * lightEnergy * phase * powderMix * lerp(2.05, 1.05, stormDark);
                     float cloudAO = lerp(0.54, 1.0, saturate(hFrac * 1.15 + 0.12)) * lerp(1.0, 0.70, saturate(dens * 0.42));
                     float3 ambient = lerp(ambBot * lerp(0.86, 0.22, stormDark), ambTop * lerp(1.18, 0.76, stormDark), saturate(hFrac * 0.82 + 0.15)) * cloudAO;
 
@@ -546,6 +552,15 @@ Shader "RaftAAA/VolumetricClouds"
         float cloudAlpha = 1.0 - transmittance;
         float3 finalRadiance = lerp(accumLight, _CloudHorizonColor.rgb * cloudAlpha, aerial * 0.86);
 
+        // Soft HDR highlight shoulder on clouds so sun-facing cumulus retain sculpted 3D puff detail without triggering whiteout Bloom
+        float maxCloudHdr = lerp(2.15, 1.15, stormDark);
+        float cloudPeak = max(finalRadiance.r, max(finalRadiance.g, finalRadiance.b));
+        if (cloudPeak > 1.05)
+        {
+            float compressed = 1.05 + (cloudPeak - 1.05) / (1.0 + (cloudPeak - 1.05) / max(maxCloudHdr - 1.05, 0.25));
+            finalRadiance *= (compressed / max(cloudPeak, 1e-4));
+        }
+
         float horizonCut = smoothstep(-0.002, 0.025, rd.y);
         finalRadiance *= horizonCut;
         float finalTrans = lerp(1.0, transmittance, horizonCut);
@@ -561,8 +576,8 @@ Shader "RaftAAA/VolumetricClouds"
             discard;
         }
 
-        // Tight 0.22-texel anti-dither tap (keeps high-res cauliflower edges razor sharp instead of blurry!)
-        float2 tx = _MainTex_TexelSize.xy * 0.22;
+        // Balanced 0.42-texel anti-dither tap: eliminates dusk/night pixel stipple while keeping daytime cumulus crisp
+        float2 tx = _MainTex_TexelSize.xy * 0.42;
         half4 c0 = tex2D(_MainTex, i.uv + float2(-tx.x, -tx.y));
         half4 c1 = tex2D(_MainTex, i.uv + float2( tx.x, -tx.y));
         half4 c2 = tex2D(_MainTex, i.uv + float2(-tx.x,  tx.y));
@@ -710,7 +725,8 @@ Shader "RaftAAA/VolumetricClouds"
     // Preserves full half-res sharpness by NOT smearing reprojected history with 1/8-res bilinear samples!
     half4 fragReproject(v2f i) : SV_Target
     {
-        float2 halfCoord = floor(i.pos.xy);
+        // Use platform-consistent i.uv so DX11 Y-flip never scrambles 4x4 rows or inverts freshBilinear!
+        float2 halfCoord = floor(i.uv * _CloudHalfResSize.xy);
         float2 blockCoord = floor(halfCoord * 0.25);
         float2 localMod = halfCoord - blockCoord * 4.0;
         float2 qUV = saturate((blockCoord + 0.5) * _CloudQuarterTex_TexelSize.xy);
@@ -719,12 +735,10 @@ Shader "RaftAAA/VolumetricClouds"
                          && (abs(localMod.y - _CloudReprojParams.y) < 0.25);
 
         half4 freshExact = tex2D(_CloudQuarterTex, qUV);
-        if (isFreshPixel)
-            return freshExact;
-
         half4 freshBilinear = tex2D(_CloudQuarterTex, i.uv);
+
         if (_CloudReprojParams.z < 0.5)
-            return freshBilinear;
+            return isFreshPixel ? freshExact : freshBilinear;
 
         float3 rd = GetWorldRayDir(i.uv);
         if (rd.y < -0.02)
@@ -732,16 +746,15 @@ Shader "RaftAAA/VolumetricClouds"
 
         float4 prevClip = mul(_CloudPrevViewProj, float4(rd, 1.0));
         if (prevClip.w <= 0.0001)
-            return freshBilinear;
+            return isFreshPixel ? freshExact : freshBilinear;
 
         float2 prevUV = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
         if (any(prevUV < 0.001) || any(prevUV > 0.999))
-            return freshBilinear;
+            return isFreshPixel ? freshExact : freshBilinear;
 
         half4 hist = tex2D(_CloudHistoryTex, prevUV);
 
-        // Generous 5-tap cross clamp prevents ghosting during sudden lightning/weather jumps
-        // WITHOUT crushing crisp high-frequency cauliflower edges inside a 4x4 block!
+        // 5-tap neighborhood bounds from current quarter-res frame
         float2 qTexel = _CloudQuarterTex_TexelSize.xy;
         half4 nL = tex2D(_CloudQuarterTex, qUV + float2(-qTexel.x, 0.0));
         half4 nR = tex2D(_CloudQuarterTex, qUV + float2( qTexel.x, 0.0));
@@ -750,8 +763,14 @@ Shader "RaftAAA/VolumetricClouds"
 
         half4 minC = min(freshExact, min(min(nL, nR), min(nD, nU)));
         half4 maxC = max(freshExact, max(max(nL, nR), max(nD, nU)));
-        half4 pad  = (maxC - minC) * 0.42h + 0.09h;
-        return clamp(hist, max(minC - pad, 0.0h), maxC + pad);
+        half4 pad  = (maxC - minC) * 0.30h + 0.05h;
+        half4 histClamped = clamp(hist, max(minC - pad, 0.0h), maxC + pad);
+
+        // Smooth temporal accumulation on aligned fresh pixels (zero 4x4 mosaic, crisp cumulus edges!)
+        if (isFreshPixel)
+            return lerp(histClamped, freshExact, 0.45h);
+
+        return histClamped;
     }
 
     // Pass 5: Dual-Mechanism Volumetric Tyndall Crepuscular Rays (God-Rays)
